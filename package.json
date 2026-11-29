@@ -43,9 +43,9 @@
     "node": ">=22.19.0"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "test:watch": "vitest",
+    "typecheck": "bun run snapshot:generate && tsc --noEmit",
+    "test": "bun run snapshot:generate && vitest run",
+    "test:watch": "bun run snapshot:generate && vitest",
     "fast-check": "bun run typecheck && bun run test",
     "audit": "node --experimental-strip-types bin/smithers-ci.mjs audit --out .smithers/reports",
     "audit:untrusted": "node --experimental-strip-types bin/smithers-ci.mjs audit --trust untrusted:community --out .smithers/reports-untrusted",

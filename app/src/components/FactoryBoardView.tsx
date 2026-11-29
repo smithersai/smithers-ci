@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react"
-import type { FactorySnapshot } from "../data/generatedSnapshot.ts"
+import type { FactorySnapshot } from "../data/FactorySnapshot.ts"
 import type { RoleView } from "./HomeView.tsx"
 
 interface FactoryBoardViewProps {
