@@ -42,26 +42,3 @@ export interface FactorySnapshot {
   readonly personOnlyActions: ReadonlyArray<PersonOnlyAction>
   readonly rootInputTracing: ReadonlyArray<RootInputTraceRow>
 }
-
-/**
- * The line that precedes the JSON payload in `generatedSnapshot.ts`. Modules
- * written before the interface moved here declared the interface inline and
- * used the same line, so one reader handles both layouts.
- */
-export const FACTORY_SNAPSHOT_MARKER = "export const FACTORY_SNAPSHOT: FactorySnapshot = "
-
-/**
- * Reads the snapshot payload out of the text of a generated module, old or new
- * layout. Returns null when the text holds no snapshot. Unknown keys, such as
- * the retired `untrustedCanBypass` on trust-boundary rows, are kept as written.
- */
-export function parseGeneratedSnapshotModule(moduleText: string): FactorySnapshot | null {
-  const start = moduleText.indexOf(FACTORY_SNAPSHOT_MARKER)
-  if (start === -1) return null
-  try {
-    const parsed: unknown = JSON.parse(moduleText.slice(start + FACTORY_SNAPSHOT_MARKER.length))
-    return typeof parsed === "object" && parsed !== null ? (parsed as FactorySnapshot) : null
-  } catch {
-    return null
-  }
-}

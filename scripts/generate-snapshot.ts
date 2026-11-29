@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
-import { FACTORY_SNAPSHOT_MARKER, type FactorySnapshot } from "../app/src/data/FactorySnapshot.ts"
+import type { FactorySnapshot } from "../app/src/data/FactorySnapshot.ts"
 import { runBackpressureAudit } from "../src/audit/AuditEngine.ts"
 import { createExampleTrustedAuditReport } from "../src/audit/ExampleAudit.ts"
 import { renderLighthouseHtml } from "../src/audit/LighthouseHtml.ts"
@@ -124,7 +124,7 @@ writeFileSync(
     "// The tracked shape lives in ./FactorySnapshot.ts.",
     `import type { FactorySnapshot } from "./FactorySnapshot.ts"`,
     "",
-    `${FACTORY_SNAPSHOT_MARKER}${JSON.stringify(snapshot, null, 2)}`,
+    `export const FACTORY_SNAPSHOT: FactorySnapshot = ${JSON.stringify(snapshot, null, 2)}`,
     ""
   ].join("\n"),
   "utf8"
