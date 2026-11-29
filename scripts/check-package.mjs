@@ -1,7 +1,7 @@
 // Install the publishable artifact outside the repository, as an ordinary consumer would.
 import assert from "node:assert/strict"
-import { execFileSync } from "node:child_process"
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { execFileSync, spawnSync } from "node:child_process"
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
@@ -9,6 +9,8 @@ const manifest = JSON.parse(readFileSync("package.json", "utf8"))
 const work = mkdtempSync(join(tmpdir(), "smithers-ci-package-"))
 const consumer = join(work, "consumer")
 const output = resolve("dist/npm")
+// --offline resolves the consumer install from the npm cache, for reruns with no registry access.
+const offline = process.argv.includes("--offline") ? ["--offline"] : []
 const node = (args) => execFileSync(process.execPath, args, { cwd: consumer, encoding: "utf8" })
 
 try {
@@ -17,7 +19,7 @@ try {
   const tarball = join(work, filename)
   mkdirSync(consumer)
   writeFileSync(join(consumer, "package.json"), JSON.stringify({ private: true, type: "module" }))
-  execFileSync("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund", tarball, "@types/node@" + manifest.devDependencies["@types/node"]], { cwd: consumer, stdio: "inherit" })
+  execFileSync("npm", ["install", ...offline, "--ignore-scripts", "--no-audit", "--no-fund", tarball, "@types/node@" + manifest.devDependencies["@types/node"]], { cwd: consumer, stdio: "inherit" })
 
   const entry = (subpath) => manifest.name + subpath.slice(1)
   const imports = Object.keys(manifest.exports).map(entry)
@@ -42,9 +44,22 @@ try {
   assert.match(execFileSync(cli, ["--help"], { cwd: consumer, encoding: "utf8" }), /smithers-ci audit/)
   const inventory = JSON.parse(execFileSync(cli, ["inventory", "--json"], { cwd: consumer, encoding: "utf8" }))
   assert.deepEqual(inventory.workflows, [])
+  // Consumer projects have no wiki, history or home file: each check names what is missing and writes nothing.
+  for (const [args, message] of [[["wiki", "check"], "Missing wiki/"], [["history", "verify"], "Missing history/mythical-history.json"], [["home", "check"], "Missing .smithers/home.json"]]) {
+    const run = spawnSync(cli, args, { cwd: consumer, encoding: "utf8" })
+    assert.deepEqual([run.status, run.stderr.trim()], [1, message], args.join(" "))
+  }
+  assert.deepEqual(readdirSync(consumer).sort(), ["check.mts", "node_modules", "package-lock.json", "package.json"])
+  // npm marks bins executable on install. A tarball unpacked any other way keeps the packed mode, so pack it executable.
+  if (process.platform !== "win32") {
+    execFileSync("tar", ["-xzf", tarball, "-C", work])
+    const packedBin = join(work, "package", manifest.bin[manifest.name])
+    assert.equal(statSync(packedBin).mode & 0o111, 0o111, "packed bin must be executable")
+    assert.match(execFileSync(packedBin, ["--help"], { cwd: consumer, encoding: "utf8" }), /smithers-ci audit/)
+  }
   mkdirSync(output, { recursive: true })
   copyFileSync(tarball, join(output, filename))
-  console.log(`Verified ${filename} on Node ${process.versions.node}: ${imports.length} public imports and their declarations, CLI help and inventory.`)
+  console.log(`Verified ${filename} on Node ${process.versions.node}: ${imports.length} public imports and their declarations, CLI help, inventory, missing-input checks and the packed executable bin.`)
 } finally {
   rmSync(work, { recursive: true, force: true })
 }

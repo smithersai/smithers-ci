@@ -251,6 +251,11 @@ export async function runCli(argv: ReadonlyArray<string>, cwd = process.cwd()): 
   }
 
   if (cmd === "wiki" && sub === "check") {
+    // An installed CLI runs in projects that have no wiki; say so instead of failing on the digest write.
+    if (!existsSync(join(repoRoot, "wiki"))) {
+      console.error("Missing wiki/")
+      return 1
+    }
     const graph = loadWikiGraph(join(repoRoot, "wiki"))
     console.log(`Wiki pages: ${graph.pages.length}, broken links: ${graph.brokenLinks.length}, missing diagrams: ${graph.pagesWithoutDiagrams.length}`)
     if (graph.brokenLinks.length > 0) {
@@ -287,6 +292,10 @@ export async function runCli(argv: ReadonlyArray<string>, cwd = process.cwd()): 
   }
 
   if (cmd === "history" && sub === "verify") {
+    if (!existsSync(join(repoRoot, "history", "mythical-history.json"))) {
+      console.error("Missing history/mythical-history.json")
+      return 1
+    }
     const seq = loadHistory(repoRoot)
     const snap = seq.snapshot()
     const check = verifyMythicalHistory(snap)
