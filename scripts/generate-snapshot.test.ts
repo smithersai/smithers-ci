@@ -194,6 +194,12 @@ describe("Report presentation parity after a fresh checkout", () => {
     expect(visibleText(uiHtml)).toContain(identityLine)
     expect(uiText).toContain(identityLine)
 
+    for (const surface of [cliHtml, uiHtml, uiMarkup]) {
+      expect(surface).toContain("Documented trust boundaries")
+      expect(surface).not.toContain("Untrusted Bypass")
+      expect(surface).not.toContain("0 untrusted bypass paths")
+    }
+
     // 3. The regenerated UI no longer names the revision of the committed snapshot.
     for (const surface of [JSON.stringify(snapshot.audit), JSON.stringify(uiReport), uiHtml, uiMarkup]) {
       expect(surface).not.toContain(staleSha)

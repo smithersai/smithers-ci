@@ -742,8 +742,7 @@ th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: u
 
     <section class="category-card">
       <header class="category-head">
-        <h2 style="margin:0;">Root-Input-Tracing Security Boundaries</h2>
-        <p class="muted">Every privileged operation verified back to its origin input</p>
+        <h2 style="margin:0;">Documented trust boundaries</h2>
       </header>
       <div class="table-wrap">
         <table>
@@ -753,7 +752,6 @@ th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: u
               <th>Origin Input</th>
               <th>Trust Boundary</th>
               <th>Enforcement</th>
-              <th class="num">Untrusted Bypass</th>
             </tr>
           </thead>
           <tbody>
@@ -763,7 +761,6 @@ th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: u
         <td>HMAC-signed ExecutionClaim + server-minted cache:write scope</td>
         <td><code>ExecutionTrust.verifyExecutionTrust + ObjectStore.putCache</code></td>
         <td>Constant-time HMAC verification + exhaustive tier check (trusted:maintainer | trusted:sandbox only)</td>
-        <td class="num ok">Blocked</td>
       </tr>
 
       <tr>
@@ -771,7 +768,6 @@ th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: u
         <td>Verified ExecutionClaim + artifact:write:trusted scope + SHA-256 content digest</td>
         <td><code>McpServer destination scope check + ObjectStore untrusted-cas isolation</code></td>
         <td>Untrusted writes routed exclusively to untrusted-cas/ and untrusted/&lt;actor&gt;/&lt;sha&gt;/, never cas/ or trusted/</td>
-        <td class="num ok">Blocked</td>
       </tr>
 
       <tr>
@@ -779,7 +775,6 @@ th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: u
         <td>AuditEngine commit-bound GateReceipt + verified ExecutionClaim</td>
         <td><code>ExecutionTrust.evaluateGate + FactoryState.mergePull receipt verification</code></td>
         <td>Requires trusted GateReceipt matching exact repository and head commit SHA; untrusted runs stay untrusted_preview</td>
-        <td class="num ok">Blocked</td>
       </tr>
 
       <tr>
@@ -787,7 +782,6 @@ th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: u
         <td>Maintainer identity + allowlisted scopes + RFC 7636 S256 challenge</td>
         <td><code>OneTimeTokenStore + FactoryHubDO atomic SQLite transactionSync CAS</code></td>
         <td>Single-use conditional UPDATE burn + atomic lease insert; scope intersection strips person-only and untrusted write scopes</td>
-        <td class="num ok">Blocked</td>
       </tr>
 
       <tr>
@@ -795,7 +789,6 @@ th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: u
         <td>Authenticated session callerKind + maintainer role</td>
         <td><code>ExecutionTrust.authorizeAction (default-deny) + McpServer guard</code></td>
         <td>403 person_only for all agent and sandbox tokens regardless of underlying user role</td>
-        <td class="num ok">Blocked</td>
       </tr>
           </tbody>
         </table>

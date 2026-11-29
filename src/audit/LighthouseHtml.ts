@@ -169,7 +169,6 @@ export function renderLighthouseHtml(report: BackpressureAuditReport): string {
         <td>${escapeHtml(row.originInput)}</td>
         <td><code>${escapeHtml(row.trustBoundary)}</code></td>
         <td>${escapeHtml(row.enforcementMechanism)}</td>
-        <td class="num ok">Blocked</td>
       </tr>`
     )
     .join("\n")
@@ -356,8 +355,7 @@ th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: u
 
     <section class="category-card">
       <header class="category-head">
-        <h2 style="margin:0;">Root-Input-Tracing Security Boundaries</h2>
-        <p class="muted">Every privileged operation verified back to its origin input</p>
+        <h2 style="margin:0;">Documented trust boundaries</h2>
       </header>
       <div class="table-wrap">
         <table>
@@ -367,7 +365,6 @@ th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: u
               <th>Origin Input</th>
               <th>Trust Boundary</th>
               <th>Enforcement</th>
-              <th class="num">Untrusted Bypass</th>
             </tr>
           </thead>
           <tbody>
