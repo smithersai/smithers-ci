@@ -71,6 +71,7 @@ jobs:
           path: |
             .smithers/reports/lighthouse-audit.json
             .smithers/reports/lighthouse-audit.html
+            app/src/data/generatedSnapshot.ts
             dist/ui/
             wiki/llms.txt
             history/manifest.json

@@ -494,52 +494,54 @@ export function authorizeAction(
   }
 }
 
+/**
+ * One row of the documented trust-boundary reference table. Every field is
+ * descriptive text. The table records where each boundary lives; it is not a
+ * measurement and enforces nothing. Enforcement is the code the row names.
+ */
 export interface RootInputTraceRow {
   readonly privilegedStep: string
   readonly originInput: string
   readonly trustBoundary: string
   readonly enforcementMechanism: string
-  readonly untrustedCanBypass: false
 }
 
 /**
  * Root-input-tracing table documenting every privileged action in smithers-ci
  * back to its exact origin input and control-plane enforcement boundary.
+ *
+ * Reports and snapshots written before the `untrustedCanBypass: false` literal
+ * was removed still carry that key on each row. Readers ignore unknown keys.
  */
 export const ROOT_INPUT_TRACING_TABLE: ReadonlyArray<RootInputTraceRow> = [
   {
     privilegedStep: "Shared Object Store Cache Write (/ac, /cas)",
     originInput: "HMAC-signed ExecutionClaim + server-minted cache:write scope",
-    trustBoundary: "ExecutionTrust.verifyExecutionTrust + ObjectStore.putCache",
-    enforcementMechanism: "Constant-time HMAC verification + exhaustive tier check (trusted:maintainer | trusted:sandbox only)",
-    untrustedCanBypass: false
+    trustBoundary: "ExecutionTrust.verifyExecutionTrust + ObjectStore.putCas + ObjectStore.putActionCache",
+    enforcementMechanism: "Constant-time HMAC verification + exhaustive tier check (trusted:maintainer | trusted:sandbox only)"
   },
   {
     privilegedStep: "Trusted Artifact Pointer Publication",
     originInput: "Verified ExecutionClaim + artifact:write:trusted scope + SHA-256 content digest",
     trustBoundary: "McpServer destination scope check + ObjectStore untrusted-cas isolation",
-    enforcementMechanism: "Untrusted writes routed exclusively to untrusted-cas/ and untrusted/<actor>/<sha>/, never cas/ or trusted/",
-    untrustedCanBypass: false
+    enforcementMechanism: "Untrusted writes routed exclusively to untrusted-cas/ and untrusted/<actor>/<sha>/, never cas/ or trusted/"
   },
   {
     privilegedStep: "Merge / Release Gate Satisfaction",
     originInput: "AuditEngine commit-bound GateReceipt + verified ExecutionClaim",
     trustBoundary: "ExecutionTrust.evaluateGate + FactoryState.mergePull receipt verification",
-    enforcementMechanism: "Requires trusted GateReceipt matching exact repository and head commit SHA; untrusted runs stay untrusted_preview",
-    untrustedCanBypass: false
+    enforcementMechanism: "Requires trusted GateReceipt matching exact repository and head commit SHA; untrusted runs stay untrusted_preview"
   },
   {
     privilegedStep: "One-Time Sandbox Auth Token Minting & PKCE Exchange",
     originInput: "Maintainer identity + allowlisted scopes + RFC 7636 S256 challenge",
     trustBoundary: "OneTimeTokenStore + FactoryHubDO atomic SQLite transactionSync CAS",
-    enforcementMechanism: "Single-use conditional UPDATE burn + atomic lease insert; scope intersection strips person-only and untrusted write scopes",
-    untrustedCanBypass: false
+    enforcementMechanism: "Single-use conditional UPDATE burn + atomic lease insert; scope intersection strips person-only and untrusted write scopes"
   },
   {
     privilegedStep: "Person-Only Actions (pr/merge, todo/commit, release/publish, secrets/write)",
     originInput: "Authenticated session callerKind + maintainer role",
     trustBoundary: "ExecutionTrust.authorizeAction (default-deny) + McpServer guard",
-    enforcementMechanism: "403 person_only for all agent and sandbox tokens regardless of underlying user role",
-    untrustedCanBypass: false
+    enforcementMechanism: "403 person_only for all agent and sandbox tokens regardless of underlying user role"
   }
 ]

@@ -1,5 +1,5 @@
 import React, { useState } from "react"
-import type { FactorySnapshot } from "../data/generatedSnapshot.ts"
+import type { FactorySnapshot } from "../data/FactorySnapshot.ts"
 import { LighthouseGauge } from "./LighthouseGauge.tsx"
 
 interface LighthouseAuditViewProps {
@@ -96,7 +96,8 @@ export function LighthouseAuditView({ snapshot }: LighthouseAuditViewProps) {
                 Lighthouse Backpressure Audit Report
               </h2>
               <p className="card-sub">
-                {report.repository} @ <code>{displaySha}</code> · Actor:{" "}
+                {report.repository} @ <code>{displaySha}</code>
+                {report.checkoutState ? ` · Checkout ${report.checkoutState}` : ""} · Actor:{" "}
                 <code>{report.execution.actor}</code>
               </p>
               <p className="card-sub">

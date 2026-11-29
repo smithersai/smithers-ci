@@ -99,5 +99,25 @@ describe("SmithersCloudMcpServer", () => {
       .structuredContent.artifact
     expect(uploaded.trusted).toBe(false)
     expect(uploaded.key).toContain("untrusted/community-bot/")
+
+    // trust_policy_explain returns the documented reference table: four text fields per row, no verdict key.
+    const explain = server.handleRpc({
+      jsonrpc: "2.0",
+      id: 7,
+      method: "tools/call",
+      params: { name: "trust_policy_explain", arguments: {} }
+    })
+    expect(explain.error).toBeUndefined()
+    const rows = (explain.result as { structuredContent: { rootInputTracing: Array<Record<string, unknown>> } })
+      .structuredContent.rootInputTracing
+    expect(rows.length).toBeGreaterThanOrEqual(5)
+    for (const row of rows) {
+      expect(Object.keys(row).sort()).toEqual([
+        "enforcementMechanism",
+        "originInput",
+        "privilegedStep",
+        "trustBoundary"
+      ])
+    }
   })
 })

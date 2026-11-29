@@ -156,4 +156,32 @@ describe("Backpressure Audit Engine & Lighthouse HTML", () => {
     expect(html).not.toContain("Untrusted Bypass")
     expect(html).not.toContain(">Blocked</td>")
   })
+
+  it("renders a report written with the retired untrustedCanBypass row key exactly like a current report", () => {
+    const current = createExampleTrustedAuditReport({ repoRoot: process.cwd(), now: NOW })
+    expect(JSON.stringify(current)).not.toContain("untrustedCanBypass")
+
+    // Reports stored before the key was removed carry it on every trust-boundary row.
+    const stored = JSON.parse(
+      JSON.stringify({
+        ...current,
+        securityTraceRows: current.securityTraceRows.map((row) => ({ ...row, untrustedCanBypass: false }))
+      })
+    ) as typeof current
+    expect(JSON.stringify(stored)).toContain("untrustedCanBypass")
+
+    const html = renderLighthouseHtml(stored)
+    expect(html).toBe(renderLighthouseHtml(current))
+    expect(html).not.toContain("untrustedCanBypass")
+
+    const tableStart = html.lastIndexOf("Documented trust boundaries")
+    const table = html.slice(tableStart, html.indexOf("</table>", tableStart))
+    expect([...table.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m) => m[1])).toEqual([
+      "Privileged Step",
+      "Origin Input",
+      "Trust Boundary",
+      "Enforcement"
+    ])
+    expect([...table.matchAll(/<tr>/g)].length).toBe(1 + current.securityTraceRows.length)
+  })
 })

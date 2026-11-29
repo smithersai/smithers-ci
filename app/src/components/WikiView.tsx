@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react"
-import type { FactorySnapshot } from "../data/generatedSnapshot.ts"
+import type { FactorySnapshot } from "../data/FactorySnapshot.ts"
 import { WikiDiagram } from "./WikiDiagram.tsx"
 
 interface WikiViewProps {

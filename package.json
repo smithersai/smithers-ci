@@ -43,9 +43,9 @@
     "node": ">=22.19.0"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "test:watch": "vitest",
+    "typecheck": "bun run snapshot:generate && tsc --noEmit",
+    "test": "bun run snapshot:generate && vitest run",
+    "test:watch": "bun run snapshot:generate && vitest",
     "fast-check": "bun run typecheck && bun run test",
     "audit": "node --experimental-strip-types bin/smithers-ci.mjs audit --out .smithers/reports",
     "audit:untrusted": "node --experimental-strip-types bin/smithers-ci.mjs audit --trust untrusted:community --out .smithers/reports-untrusted",
@@ -57,7 +57,7 @@
     "history:verify": "node --experimental-strip-types bin/smithers-ci.mjs history verify",
     "snapshot:generate": "node --experimental-strip-types scripts/generate-snapshot.ts",
     "mcp:serve": "node --experimental-strip-types bin/smithers-ci.mjs mcp serve",
-    "dev:ui": "vite --config app/vite.config.ts",
+    "dev:ui": "bun run snapshot:generate && vite --config app/vite.config.ts",
     "build:ui": "bun run snapshot:generate && vite build --config app/vite.config.ts",
     "medium-check": "bun run fast-check && bun run wiki:check && bun run home:check && bun run history:verify && bun run audit",
     "full-check": "bun run medium-check && bun run build:ui"

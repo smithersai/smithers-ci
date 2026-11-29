@@ -6,6 +6,12 @@ dist/
 .smithers/reports-untrusted/
 .smithers/reviews/
 .smithers/tokens/
+# Written by `bun run snapshot:generate`. Tracking any of these would make the
+# checkout dirty, and change its audited revision, each time they regenerate.
+app/src/data/generatedSnapshot.ts
+app/public/lighthouse-audit.html
+app/public/lighthouse-audit.json
+app/public/llms.txt
 .flows/
 .wrangler/
 .alchemy/

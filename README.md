@@ -38,6 +38,12 @@ bun run mcp:serve
 bun run dev:ui
 ```
 
+### Generated snapshot
+
+The Factory UI and the worker read `app/src/data/generatedSnapshot.ts`. That module, and the three files under `app/public/`, are generated from an untrusted audit of your checkout and are ignored by version control. Only the shape, `app/src/data/FactorySnapshot.ts`, is tracked.
+
+`bun run typecheck`, `bun run test`, `bun run dev:ui`, and `bun run build:ui` each run `bun run snapshot:generate` first, so a fresh checkout needs no extra step. Generating the snapshot never changes the working copy, so the next `bun run audit` reports the same commit and the same clean state.
+
 ## Core Architecture
 
 - **Shared Smithers Cloud Object Store (`src/store/ObjectStore.ts`):** Content-addressed `/ac` and `/cas` remote cache (`https://build.smithers.sh`) plus R2 artifact storage (`http://artifacts.smithers.internal`). Every read verifies SHA-256 integrity.
