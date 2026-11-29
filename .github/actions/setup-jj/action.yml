@@ -1,0 +1,17 @@
+name: Install Jujutsu for Linux checks
+description: Install the pinned jj release used by the checkout fixtures
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -euo pipefail
+        archive="$RUNNER_TEMP/jj-v0.39.0-linux.tar.gz"
+        bin="$RUNNER_TEMP/jj-0.39.0/bin"
+        curl --fail --location --retry 3 --output "$archive" \
+          https://github.com/jj-vcs/jj/releases/download/v0.39.0/jj-v0.39.0-x86_64-unknown-linux-musl.tar.gz
+        echo "8da8d96e9c8696c21ad47847a63d533e249acb0449d9af0f0562b5ea7b024f04  $archive" | sha256sum --check --status
+        mkdir -p "$bin"
+        tar -xzf "$archive" -C "$bin" ./jj
+        "$bin/jj" --version
+        echo "$bin" >> "$GITHUB_PATH"

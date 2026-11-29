@@ -152,5 +152,8 @@ describe("Backpressure Audit Engine & Lighthouse HTML", () => {
     const html = renderLighthouseHtml(example)
     expect(html).toContain("EXAMPLE REPORT")
     expect(html).toContain("Illustrative example fixture")
+    expect(html).toContain("Documented trust boundaries")
+    expect(html).not.toContain("Untrusted Bypass")
+    expect(html).not.toContain(">Blocked</td>")
   })
 })

@@ -270,16 +270,9 @@ export function LighthouseAuditView({ snapshot }: LighthouseAuditViewProps) {
         </div>
       </section>
 
-      {/* Root-Input-Tracing Security Table */}
       <section className="card">
         <div className="card-head">
-          <div>
-            <h3 className="card-title">Root-Input-Tracing Security Boundaries</h3>
-            <p className="card-sub">
-              Every privileged cache write, gate decision, token mint, and person-only action traced to its origin input
-            </p>
-          </div>
-          <span className="pill pill-pass">0 untrusted bypass paths</span>
+          <h3 className="card-title">Documented trust boundaries</h3>
         </div>
         <div className="table-wrap">
           <table>
@@ -289,7 +282,6 @@ export function LighthouseAuditView({ snapshot }: LighthouseAuditViewProps) {
                 <th>Origin Input</th>
                 <th>Trust Boundary</th>
                 <th>Enforcement</th>
-                <th className="num">Untrusted Bypass</th>
               </tr>
             </thead>
             <tbody>
@@ -303,9 +295,6 @@ export function LighthouseAuditView({ snapshot }: LighthouseAuditViewProps) {
                     <code>{row.trustBoundary}</code>
                   </td>
                   <td style={{ color: "var(--muted)" }}>{row.enforcementMechanism}</td>
-                  <td className="num" style={{ color: "var(--lh-pass)", fontWeight: 700 }}>
-                    BLOCKED
-                  </td>
                 </tr>
               ))}
             </tbody>
