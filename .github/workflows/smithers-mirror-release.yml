@@ -28,6 +28,8 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: ./.github/actions/setup-jj
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -71,6 +73,7 @@ jobs:
           path: |
             .smithers/reports/lighthouse-audit.json
             .smithers/reports/lighthouse-audit.html
+            app/src/data/generatedSnapshot.ts
             dist/ui/
             dist/npm/*.tgz
             wiki/llms.txt

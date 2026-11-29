@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest"
+import { FactoryState } from "../factory/FactoryState.ts"
+import { SharedObjectStore } from "../store/ObjectStore.ts"
+import * as ExecutionTrustModule from "./ExecutionTrust.ts"
 import {
   PERSON_ONLY_ACTIONS,
   ROOT_INPUT_TRACING_TABLE,
@@ -179,10 +182,79 @@ describe("ExecutionTrust", () => {
     }
   })
 
-  it("maintains complete root-input-tracing security table with zero bypass paths", () => {
+})
+
+// The table is documentation. These tests check that it is well-formed and that
+// it names code that exists. They prove nothing about enforcement; the tests
+// above and the adversarial suite exercise the boundaries themselves.
+describe("Documented trust-boundary reference table", () => {
+  const DOCUMENTED_KEYS = ["enforcementMechanism", "originInput", "privilegedStep", "trustBoundary"]
+
+  // Each name the table may put before a `.member` reference, and where that member must be defined.
+  const REFERENCE_OWNERS: Readonly<Record<string, object>> = {
+    ExecutionTrust: ExecutionTrustModule,
+    ObjectStore: SharedObjectStore.prototype,
+    FactoryState: FactoryState.prototype
+  }
+
+  it("serializes every row as exactly four non-empty text fields", () => {
     expect(ROOT_INPUT_TRACING_TABLE.length).toBeGreaterThanOrEqual(5)
-    for (const row of ROOT_INPUT_TRACING_TABLE) {
-      expect(row.untrustedCanBypass).toBe(false)
+    const serialized = JSON.parse(JSON.stringify(ROOT_INPUT_TRACING_TABLE)) as Array<Record<string, unknown>>
+    for (const row of serialized) {
+      expect(Object.keys(row).sort()).toEqual(DOCUMENTED_KEYS)
+      for (const key of DOCUMENTED_KEYS) {
+        const value = row[key]
+        expect(typeof value, `${key} must be text`).toBe("string")
+        expect((value as string).trim().length, `${key} must not be empty`).toBeGreaterThan(0)
+        expect(value, `${key} must not carry stray whitespace`).toBe((value as string).trim())
+      }
     }
+    const steps = ROOT_INPUT_TRACING_TABLE.map((row) => row.privilegedStep)
+    expect(new Set(steps).size, "each privileged step is documented once").toBe(steps.length)
+  })
+
+  it("carries no per-row verdict field that could read as a measured result", () => {
+    for (const row of ROOT_INPUT_TRACING_TABLE) {
+      for (const [key, value] of Object.entries(row)) {
+        expect(typeof value, `${key} is descriptive text, not a boolean verdict`).toBe("string")
+      }
+      expect(Object.keys(row)).not.toContain("untrustedCanBypass")
+    }
+  })
+
+  it("names only functions and methods that exist in the code it documents", () => {
+    const checked: string[] = []
+    for (const row of ROOT_INPUT_TRACING_TABLE) {
+      for (const match of row.trustBoundary.matchAll(/\b([A-Z][A-Za-z]+)\.([a-z][A-Za-z]+)\b/g)) {
+        const [reference, owner, member] = match
+        const target = REFERENCE_OWNERS[owner ?? ""]
+        expect(target, `${reference}: unknown owner in "${row.privilegedStep}"`).toBeDefined()
+        expect(
+          typeof (target as Record<string, unknown>)[member ?? ""],
+          `${reference} in "${row.privilegedStep}" must be a real function`
+        ).toBe("function")
+        checked.push(match[0])
+      }
+    }
+    // Guards against the pattern silently matching nothing.
+    expect(checked).toEqual([
+      "ExecutionTrust.verifyExecutionTrust",
+      "ObjectStore.putCas",
+      "ObjectStore.putActionCache",
+      "ExecutionTrust.evaluateGate",
+      "FactoryState.mergePull",
+      "ExecutionTrust.authorizeAction"
+    ])
+  })
+
+  it("lists only real person-only actions in the person-only row", () => {
+    const row = ROOT_INPUT_TRACING_TABLE.find((r) => r.privilegedStep.startsWith("Person-Only Actions"))
+    expect(row).toBeDefined()
+    const listed = /\(([^)]*)\)/.exec(row?.privilegedStep ?? "")?.[1]?.split(",").map((s) => s.trim()) ?? []
+    expect(listed.length).toBeGreaterThanOrEqual(4)
+    for (const action of listed) {
+      expect(PERSON_ONLY_ACTIONS as ReadonlyArray<string>, `${action} must be a person-only action`).toContain(action)
+    }
+    expect(row?.trustBoundary).toContain("ExecutionTrust.authorizeAction")
   })
 })

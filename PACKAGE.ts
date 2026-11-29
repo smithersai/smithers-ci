@@ -13,7 +13,11 @@ export const Package = {
     test: {
       kind: "test",
       command: "bun run test",
-      inputs: ["vitest.config.ts", "src/**/*.ts", "worker/**/*.ts"]
+      inputs: [
+        ".gitignore", ".github/workflows/*.yml", ".smithers/*.json", ".smithers/WORKSPACE.ts",
+        "PACKAGE.ts", "package.json", "tsconfig.json", "vitest.config.ts", "README.md", "CONTRIBUTING.md", "MAINTAINERS.md",
+        "bin/smithers-ci.mjs", "src/**/*.ts", "worker/**/*.ts", "scripts/**/*.ts", "app/src/**/*.{ts,tsx}", "wiki/**/*", "history/**/*.json"
+      ]
     },
     wikiCheck: {
       kind: "docs",
