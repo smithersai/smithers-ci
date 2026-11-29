@@ -19,6 +19,8 @@ concurrency:
 jobs:
   trusted-audit-and-build:
     name: Trusted Lighthouse Backpressure Audit & Build
+    outputs:
+      cloudflare-configured: ${{ steps.deployment-config.outputs.configured }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -74,10 +76,21 @@ jobs:
             wiki/llms.txt
             history/manifest.json
 
+      - name: Check Cloudflare deployment configuration
+        id: deployment-config
+        if: github.ref == 'refs/heads/main'
+        env:
+          CONFIGURED: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+        run: |
+          echo "configured=$CONFIGURED" >> "$GITHUB_OUTPUT"
+          if [ "$CONFIGURED" != true ]; then
+            echo "Cloudflare deployment skipped. CLOUDFLARE_API_TOKEN is missing. The build artifact is available above." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   publish-docs-and-factory:
     name: Publish Docs, Wiki & Factory UI to Cloudflare
     needs: [trusted-audit-and-build]
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && needs.trusted-audit-and-build.outputs.cloudflare-configured == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -94,12 +107,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          if [ -n "${CLOUDFLARE_API_TOKEN:-}" ]; then
-            npx --yes wrangler@4 deploy
-          else
-            echo "CLOUDFLARE_API_TOKEN secret not configured on this mirror yet. Built dist/ui bundle verified and archived."
-          fi
+        run: npx --yes wrangler@4 deploy
 
   publish-release:
     name: Publish npm Package & GitHub Release
