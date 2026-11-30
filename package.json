@@ -103,8 +103,8 @@
     "dev:ui": "bun run snapshot:generate && vite --config app/vite.config.ts",
     "build:ui": "bun run snapshot:generate && vite build --config app/vite.config.ts",
     "medium-check": "bun run fast-check && bun run wiki:check && bun run home:check && bun run history:verify && bun run audit",
-    "full-check": "bun run medium-check && bun run build:ui && bun run check:package",
-    "build:package": "pnpm run build:incremental && tsc -p tsconfig.package.json && node scripts/mark-bin-executable.mjs",
+    "full-check": "bun run medium-check && bun run check:package",
+    "build:package": "pnpm run build:ui && pnpm run build:incremental && tsc -p tsconfig.package.json && node scripts/mark-bin-executable.mjs",
     "prepack": "npm run build:package",
     "check:package": "node scripts/check-package.mjs",
     "build:incremental": "pnpm --filter @smthrs/ci-program build"

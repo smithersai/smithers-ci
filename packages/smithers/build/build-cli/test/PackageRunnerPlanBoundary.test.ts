@@ -1063,8 +1063,17 @@ describe("planned sandbox authority", () => {
     expect(request.reads).not.toContain("pkg")
     expect(request.reads?.filter((path) => path === "Cargo.lock")).toHaveLength(1)
     expect(new Set(request.writes)).toEqual(
-      new Set([".flows/tmp", ".flows/store", ".flows/go-build", "dist", "nested/bin", "pkg"])
+      new Set([".flows/tmp", ".flows/store", "dist", "nested/bin", "pkg"])
     )
+    const goNode = { ...consumer, rule: "Go.Test" } as PackageExec.PackageNode
+    const graph = new Map([[filegroup.label, filegroup], [cargo.label, cargo]])
+    expect(sandboxRequest(goNode, graph, options.index.workspace, ".flows").writes).toContain(".flows/go-build")
+    const root = options.index.root
+    await Fs.mkdir(Path.join(root, ".flows/go-build"), { recursive: true })
+    expect(sandboxRequest(consumer, graph, options.index.workspace, ".flows", [], undefined, root).writes)
+      .toContain(".flows/go-build")
+    const disabled = { ...options.index.workspace, cache: { ...options.index.workspace.cache, goBuild: false } }
+    expect(sandboxRequest(goNode, graph, disabled, ".flows", [], undefined, root).writes).not.toContain(".flows/go-build")
     expect(new Set(request.writeFiles)).toEqual(new Set(["bundle.js", "out.txt", "plain.txt"]))
     expect(request.readOnly).toEqual([".flows/cache", ".flows/plan", ".flows/evidence", ".flows/nix", ".flows/cas"])
   })

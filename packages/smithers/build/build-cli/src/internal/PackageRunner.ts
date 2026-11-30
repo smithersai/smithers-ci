@@ -422,7 +422,8 @@ export const sandboxRequest = (
    * workspace that turned build confinement off still gets the platform's
    * mechanism for this one run.
    */
-  scratchRoot?: string | undefined
+  scratchRoot?: string | undefined,
+  workspaceRoot = scratchRoot
 ): ExecSandbox.Request => {
   const reads = new Set<string>()
   // A link input is placed as a link, never bound: binding its path would
@@ -505,10 +506,19 @@ export const sandboxRequest = (
   // that does not exist yet keeps its own name here, so a declared
   // `.cargo-home` or `dist.new` never widens the bind to its parent.
   const writes = new Set<string>([
-    ...["tmp", "store", GoCache.directoryName].map((name) => `${cacheDirectory}/${name}`),
+    ...["tmp", "store"].map((name) => `${cacheDirectory}/${name}`),
     ...node.outDirs,
     ...node.cleanOutDirs
   ])
+  // Creating a writable bind also creates its directory. Only Go starts a fresh
+  // compile cache. Other tools may reuse the real directory once it exists.
+  if (workspace.cache.goBuild !== false) {
+    const goCache = `${cacheDirectory}/${GoCache.directoryName}`
+    const existing = workspaceRoot === undefined
+      ? undefined
+      : NodeFs.lstatSync(NodePath.join(workspaceRoot, goCache), { throwIfNoEntry: false })
+    if (node.rule.startsWith("Go.") || existing?.isDirectory()) writes.add(goCache)
+  }
   const writeFiles = new Set<string>([...node.outFiles, ...node.cleanPaths])
   if (node.declaredOutputs !== undefined) {
     for (const path of node.declaredOutputs.paths) {
@@ -1384,7 +1394,9 @@ const executeWith = (
       candidateReads: ReadonlyArray<string> = []
     ): Effect.Effect<ExecSandbox.Request, unknown> =>
       Effect.gen(function*() {
-        const sandbox = sandboxRequest(node, planned.nodes, index.workspace, cacheDirectory, candidateReads)
+        const sandbox = sandboxRequest(
+          node, planned.nodes, index.workspace, cacheDirectory, candidateReads, undefined, workspaceRoot
+        )
         // Dependency grants are bound by the planner. Resolving a new link here
         // would let post-plan filesystem changes create new host authority.
         //
@@ -2893,7 +2905,7 @@ const executeWith = (
      * bounds where it wrote.
      */
     const spawnAdmitted = (node: PackageNode): ReadonlyArray<string> | undefined => {
-      const request = sandboxRequest(node, planned.nodes, index.workspace, cacheDirectory)
+      const request = sandboxRequest(node, planned.nodes, index.workspace, cacheDirectory, [], undefined, root)
       const host = services.sandboxHost()
       if (!ExecSandbox.enforceable(request, host)) return undefined
       let workspaceRoot: string

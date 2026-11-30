@@ -22,6 +22,11 @@ try {
   mkdirSync(consumer)
   writeFileSync(join(consumer, "package.json"), JSON.stringify({ private: true, type: "module" }))
   execFileSync("npm", ["install", ...offline, "--ignore-scripts", "--no-audit", "--no-fund", ...buildTarballs, tarball, "@types/node@" + manifest.devDependencies["@types/node"]], { cwd: consumer, stdio: "inherit" })
+  const ui = join(consumer, "node_modules", manifest.name, "dist", "ui")
+  const index = readFileSync(join(ui, "index.html"), "utf8")
+  const scripts = [...index.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map((match) => match[1])
+  assert.ok(scripts.length, "the published Factory UI must load its application")
+  for (const script of scripts) assert.ok(statSync(join(ui, script)).isFile(), script)
 
   const entry = (subpath) => manifest.name + subpath.slice(1)
   const imports = Object.keys(manifest.exports).filter((key) => key !== "./package.json").map(entry)

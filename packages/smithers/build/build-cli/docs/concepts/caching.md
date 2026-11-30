@@ -33,7 +33,8 @@ target spawns runs with `GOCACHE` set to that directory, and so does every
 `cache status` measures them instead of in the host's `~/.cache/go-build`. A
 target that declares its own `GOCACHE` in `env` keeps it. The value is set
 when the tool starts and is not part of any key: a compile cache changes how
-long a build takes, not what it produces.
+long a build takes, not what it produces. A confined Go target may initialize
+this directory. Other confined targets can write to it once it exists.
 
 A host that builds many checkouts of one repository can give them one
 compile cache: set `SMITHERS_GO_CACHE` to an absolute directory. Planning and
