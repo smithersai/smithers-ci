@@ -109,9 +109,6 @@ jobs:
       - name: Test Build
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm --fail-if-no-match --filter @smthrs/build exec vitest run
-      - name: Test Targets
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: pnpm --fail-if-no-match --filter @smthrs/targets exec vitest run
       - name: Test Build infrastructure
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm --fail-if-no-match --filter @smthrs/build-infra exec vitest run
@@ -120,6 +117,10 @@ jobs:
         run: pnpm --fail-if-no-match --filter @smithers-ci/bazel-site test
 
   confined-suites:
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [targets, build-cli, ci-program]
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -130,11 +131,14 @@ jobs:
       - name: Check the runner can start a confined process
         run: bwrap --unshare-user --ro-bind / / -- /bin/true
       - *build-for-tests
+      - name: Test Targets
+        if: matrix.package == 'targets'
+        run: pnpm --fail-if-no-match --filter @smthrs/targets exec vitest run
       - name: Test Build CLI
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: matrix.package == 'build-cli'
         run: pnpm --fail-if-no-match --filter @smthrs/build-cli exec vitest run
       - name: Test incremental CI
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: matrix.package == 'ci-program'
         env:
           ZIG_GLOBAL_CACHE_DIR: ${{ runner.temp }}/ci-tools/zig
           NODE_COMPILE_CACHE: ${{ runner.temp }}/ci-tools/node
