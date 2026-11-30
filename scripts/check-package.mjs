@@ -52,6 +52,13 @@ try {
     assert.ok(Trust.VALID_TRUST_TIERS.has("untrusted:community"))
   `
   node(["--input-type=module", "-e", probe])
+  // Resolve the shared-cache launcher in the installed package and run its real CLI.
+  const launch = node(["--input-type=module", "-e", `
+    import { smthrsWithToken } from "./node_modules/smithers-ci/packages/ci/dist/esm/cli/Install.js"
+    console.log(JSON.stringify(smthrsWithToken()))
+  `])
+  const [executable, starter, cliScript] = JSON.parse(launch)
+  assert.match(execFileSync(executable, [starter, cliScript, "--help"], { cwd: consumer, encoding: "utf8", input: "" }), /smthrs/)
   const types = imports.map((name, index) => `import * as api${index} from ${JSON.stringify(name)}\nvoid api${index}`).join("\n")
   writeFileSync(join(consumer, "check.mts"), types + '\nimport { ratingForScore } from "smithers-ci/audit"\nconst score: "pass" | "average" | "fail" = ratingForScore(90)\nvoid score\n')
   node([resolve("node_modules/typescript/bin/tsc"), "--module", "nodenext", "--target", "es2023", "--types", "node", "--strict", "--noEmit", "check.mts"])

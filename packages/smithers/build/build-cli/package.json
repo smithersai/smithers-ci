@@ -763,6 +763,7 @@
     "@eslint/js": "9.39.5",
     "@rsbuild/core": "2.2.3",
     "@smthrs/fuzz": "1.0.0-rc.23",
+    "@smthrs/testing": "1.0.0-rc.23",
     "@smthrs/kernel": "1.0.0-rc.23",
     "@types/node": "26.4.1",
     "@vitest/coverage-v8": "5.0.0",

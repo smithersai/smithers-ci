@@ -132,7 +132,7 @@ describe("CLI properties", () => {
       const cli = `${base}/@smthrs/cli/bin/smithers.mjs`
       expect(nodeProgram(undefined, {}, node)).toBe(node)
       expect(smthrsCommand(resolve, node)).toEqual([node, cli])
-      expect(smthrsWithToken(resolve, node)).toEqual([node, `${base}/smithers-ci/bin/smthrs-with-token.mjs`, cli])
+      expect(smthrsWithToken(resolve, node)).toEqual([node, `${base}/@smthrs/ci-program/bin/smthrs-with-token.mjs`, cli])
       return true
     })))
 

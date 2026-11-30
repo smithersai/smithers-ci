@@ -14,7 +14,7 @@ import { bin, commit, git, remove, spawn, temporary } from "../cli/repo.ts"
 import { freePort, host, hostable, type Hosted, service, tables } from "./host.ts"
 
 const repositoryRoot = fileURLToPath(new URL("../../../../", import.meta.url))
-const smthrs = join(repositoryRoot, "packages", "smithers", "bin", "smithers.mjs")
+const smthrs = fileURLToPath(new URL("../../node_modules/@smthrs/cli/bin/smithers.mjs", import.meta.url))
 const slow = 600_000
 
 /** True when this machine can hold a step to the files it names: bubblewrap on Linux, seatbelt on macOS. */

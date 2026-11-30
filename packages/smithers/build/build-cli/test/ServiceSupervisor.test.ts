@@ -1,4 +1,4 @@
-import * as ProcessTable from "../../../../testing/src/ProcessTable.ts"
+import * as ProcessTable from "@smthrs/testing/ProcessTable"
 /**
  * ServiceSupervisor lifecycle proofs over a real node HTTP fixture server.
  *

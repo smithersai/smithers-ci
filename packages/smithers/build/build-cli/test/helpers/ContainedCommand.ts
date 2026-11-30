@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto"
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import * as ProcessTable from "../../../../../testing/src/ProcessTable.ts"
+import * as ProcessTable from "@smthrs/testing/ProcessTable"
 
 export const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 

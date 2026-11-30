@@ -134,7 +134,7 @@ export const smthrsWithToken = (
   node: string = process.execPath
 ): readonly [string, ...Array<string>] | undefined => {
   const cli = directoryOf("@smthrs/cli", resolve)
-  const own = directoryOf("smithers-ci", resolve)
+  const own = directoryOf("@smthrs/ci-program", resolve)
   return cli === undefined || own === undefined
     ? undefined
     : [node, join(own, "bin", "smthrs-with-token.mjs"), join(cli, "bin", "smithers.mjs")]

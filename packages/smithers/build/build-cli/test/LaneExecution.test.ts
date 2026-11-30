@@ -1,4 +1,4 @@
-import * as ProcessTable from "../../../../testing/src/ProcessTable.ts"
+import * as ProcessTable from "@smthrs/testing/ProcessTable"
 /**
  * Package-mode execution of the resolver, bundler, and service lanes through
  * the real CLI against real processes:
