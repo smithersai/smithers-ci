@@ -25,7 +25,7 @@ permissions:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
@@ -51,9 +51,17 @@ jobs:
           rustup toolchain install '1.98.0' --profile minimal
           sudo apt-get update
           sudo apt-get install -y bubblewrap strace
-          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
-            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          fi
+      - name: Select Zig for the recorder and incremental CI
+        run: |
+          zig=$(node --input-type=module <<'NODE'
+          import { findZig } from "./packages/smithers/build/build-cli/scripts/build-observe.mjs"
+          const result = findZig()
+          if ("problem" in result) throw new Error(result.problem)
+          console.log(result.zig)
+          NODE
+          )
+          dirname "$(command -v "$zig")" >> "$GITHUB_PATH"
+          "$zig" version
       - name: Build and pack the libraries and both Linux recorders
         env:
           SMITHERS_NATIVE: required
@@ -64,6 +72,7 @@ jobs:
           node scripts/observe-gate.mjs "$RUNNER_TEMP/packages"
           node packages/ci/test/package/tarball.e2e.mjs "$RUNNER_TEMP/packages"
       - name: Test an installed consumer of all four local tarballs
+        id: consumer
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/build-consumer"
@@ -78,17 +87,35 @@ jobs:
           done
           file node_modules/@smthrs/build-cli/native/out/linux-x64/smthrs-observe | grep 'x86-64'
           file node_modules/@smthrs/build-cli/native/out/linux-arm64/smthrs-observe | grep 'aarch64'
-      - name: Test the extracted packages and documentation
+      - name: Test Build
+        if: ${{ !cancelled() && steps.consumer.outcome == 'success' }}
+        run: pnpm --fail-if-no-match --filter @smthrs/build exec vitest run
+      - name: Test Targets
+        if: ${{ !cancelled() && steps.consumer.outcome == 'success' }}
+        run: pnpm --fail-if-no-match --filter @smthrs/targets exec vitest run
+      - name: Test Build CLI
+        if: ${{ !cancelled() && steps.consumer.outcome == 'success' }}
+        run: pnpm --fail-if-no-match --filter @smthrs/build-cli exec vitest run
+      - name: Test Build infrastructure
+        if: ${{ !cancelled() && steps.consumer.outcome == 'success' }}
+        run: pnpm --fail-if-no-match --filter @smthrs/build-infra exec vitest run
+      - name: Test incremental CI
+        if: ${{ !cancelled() && steps.consumer.outcome == 'success' }}
+        env:
+          ZIG_GLOBAL_CACHE_DIR: ${{ runner.temp }}/ci-tools/zig
+          NODE_COMPILE_CACHE: ${{ runner.temp }}/ci-tools/node
+          VIBELANG_CACHE_DIR: ${{ runner.temp }}/ci-tools/vibelang
+          DPRINT_CACHE_DIR: ${{ runner.temp }}/ci-tools/dprint
         run: |
-          set -euo pipefail
-          status=0
-          for pkg in @smthrs/build @smthrs/targets @smthrs/build-cli @smthrs/build-infra @smthrs/ci-program; do
-            echo "::group::$pkg"
-            pnpm --fail-if-no-match --filter "$pkg" exec vitest run || status=1
-            echo "::endgroup::"
-          done
-          pnpm --filter @smithers-ci/bazel-site test || status=1
-          exit "$status"
+          cp -R packages/ci/test/fixtures/closure-zig/project "$RUNNER_TEMP/ci-zig-fixture"
+          (cd "$RUNNER_TEMP/ci-zig-fixture" && zig build --print-configuration > /dev/null)
+          node packages/ci/bin/smithers-ci.mjs --help > /dev/null
+          pnpm --filter @smthrs/ci-program exec smthrs --help > /dev/null
+          pnpm --filter @smthrs/ci-program exec dprint output-file-paths > /dev/null
+          pnpm --fail-if-no-match --filter @smthrs/ci-program exec vitest run
+      - name: Test Bazel site
+        if: ${{ !cancelled() && steps.consumer.outcome == 'success' }}
+        run: pnpm --fail-if-no-match --filter @smithers-ci/bazel-site test
       - uses: actions/upload-artifact@v4
         with:
           name: build-packages
