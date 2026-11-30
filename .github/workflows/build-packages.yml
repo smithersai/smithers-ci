@@ -3,11 +3,17 @@ name: Build packages
 on:
   pull_request:
     paths:
+      - 'package.json'
       - 'packages/**'
       - 'apps/bazel-site/**'
       - 'patches/**'
       - 'pnpm-*'
       - '.github/workflows/build-packages.yml'
+      - '.github/actions/setup-build-*/**'
+      - '.github/actions/setup-jj/**'
+      - 'scripts/pack-candidates.mjs'
+      - 'scripts/release-registry.mjs'
+      - 'scripts/observe-gate*'
   workflow_dispatch:
     inputs:
       package:
@@ -24,44 +30,14 @@ permissions:
   contents: read
 
 jobs:
-  verify:
+  pack:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-jj
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '26'
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: '1.4.1'
-      - name: Install the declared pnpm beside Node for confined commands
-        run: npm install --global --ignore-scripts "$(node -p "require('./package.json').packageManager")"
-      - run: pnpm install --frozen-lockfile
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
-        with:
-          go-version: '1.26.8'
-      - uses: foundry-rs/foundry-toolchain@908c540300062bd5a7e473851cdb4282204cee09
-        with:
-          version: v1.8.1
-      - name: Install the build test toolchains
-        run: |
-          rustup toolchain install '1.98.0' --profile minimal
-          sudo apt-get update
-          sudo apt-get install -y bubblewrap strace
-      - name: Select Zig for the recorder and incremental CI
-        run: |
-          zig=$(node --input-type=module <<'NODE'
-          import { findZig } from "./packages/smithers/build/build-cli/scripts/build-observe.mjs"
-          const result = findZig()
-          if ("problem" in result) throw new Error(result.problem)
-          console.log(result.zig)
-          NODE
-          )
-          dirname "$(command -v "$zig")" >> "$GITHUB_PATH"
-          "$zig" version
+      - uses: ./.github/actions/setup-build-tests
+      - uses: ./.github/actions/setup-build-toolchains
       - name: Build and pack the libraries and both Linux recorders
         env:
           SMITHERS_NATIVE: required
@@ -70,9 +46,7 @@ jobs:
           node scripts/pack-candidates.mjs "$RUNNER_TEMP/packages"
           node --test scripts/observe-gate.test.mjs
           node scripts/observe-gate.mjs "$RUNNER_TEMP/packages"
-          node packages/ci/test/package/tarball.e2e.mjs "$RUNNER_TEMP/packages"
       - name: Test an installed consumer of all four local tarballs
-        id: consumer
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/build-consumer"
@@ -87,20 +61,80 @@ jobs:
           done
           file node_modules/@smthrs/build-cli/native/out/linux-x64/smthrs-observe | grep 'x86-64'
           file node_modules/@smthrs/build-cli/native/out/linux-arm64/smthrs-observe | grep 'aarch64'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-packages
+          path: ${{ runner.temp }}/packages/
+          if-no-files-found: error
+
+  installed-replay:
+    needs: pack
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-build-tests
+      - name: Install the replay tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap strace
+      - name: Check the runner can start a confined process
+        run: bwrap --unshare-user --ro-bind / / -- /bin/true
+      - uses: actions/download-artifact@v4
+        with:
+          name: build-packages
+          path: ${{ runner.temp }}/packages
+      - name: Exercise the packed CLI through npx and bunx
+        run: node packages/ci/test/package/tarball.e2e.mjs "$RUNNER_TEMP/packages"
+
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-build-tests
+      - uses: ./.github/actions/setup-build-toolchains
+      - &build-for-tests
+        name: Build the checkout used by the suites
+        id: build
+        env:
+          SMITHERS_NATIVE: required
+        run: |
+          pnpm --filter @smthrs/build build
+          pnpm --filter @smthrs/targets build
+          pnpm --filter @smthrs/build-cli build
+          pnpm run build:package
       - name: Test Build
-        if: ${{ !cancelled() && steps.consumer.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm --fail-if-no-match --filter @smthrs/build exec vitest run
       - name: Test Targets
-        if: ${{ !cancelled() && steps.consumer.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm --fail-if-no-match --filter @smthrs/targets exec vitest run
-      - name: Test Build CLI
-        if: ${{ !cancelled() && steps.consumer.outcome == 'success' }}
-        run: pnpm --fail-if-no-match --filter @smthrs/build-cli exec vitest run
       - name: Test Build infrastructure
-        if: ${{ !cancelled() && steps.consumer.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm --fail-if-no-match --filter @smthrs/build-infra exec vitest run
+      - name: Test Bazel site
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: pnpm --fail-if-no-match --filter @smithers-ci/bazel-site test
+
+  confined-suites:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-build-tests
+      - uses: ./.github/actions/setup-build-toolchains
+      - name: Check the runner can start a confined process
+        run: bwrap --unshare-user --ro-bind / / -- /bin/true
+      - *build-for-tests
+      - name: Test Build CLI
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: pnpm --fail-if-no-match --filter @smthrs/build-cli exec vitest run
       - name: Test incremental CI
-        if: ${{ !cancelled() && steps.consumer.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
           ZIG_GLOBAL_CACHE_DIR: ${{ runner.temp }}/ci-tools/zig
           NODE_COMPILE_CACHE: ${{ runner.temp }}/ci-tools/node
@@ -113,17 +147,10 @@ jobs:
           pnpm --filter @smthrs/ci-program exec smthrs --help > /dev/null
           pnpm --filter @smthrs/ci-program exec dprint output-file-paths > /dev/null
           pnpm --fail-if-no-match --filter @smthrs/ci-program exec vitest run
-      - name: Test Bazel site
-        if: ${{ !cancelled() && steps.consumer.outcome == 'success' }}
-        run: pnpm --fail-if-no-match --filter @smithers-ci/bazel-site test
-      - uses: actions/upload-artifact@v4
-        with:
-          name: build-packages
-          path: ${{ runner.temp }}/packages/*.tgz
 
   publish:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.package != 'verify-only'
-    needs: verify
+    needs: [pack, verify, installed-replay, confined-suites]
     environment: npm-publish
     permissions:
       contents: read

@@ -149,6 +149,8 @@ const runner = (base: string, source: string) => {
         GITHUB_WORKSPACE: checkout,
         RUNNER_TEMP: join(base, "runner-temp"),
         RUNNER_OS: "Linux",
+        // This separately installed CLI runs as the generated job, where Vitest's V8 worker override is absent.
+        NODE_DISABLE_COMPILE_CACHE: undefined,
         NODE_COMPILE_CACHE: join(state, compiledCode),
         ...(mounts ? { SMTHRS_MACHINE_OWN_TMP: "required" } : {})
       }

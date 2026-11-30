@@ -1,0 +1,30 @@
+name: Set up Build test toolchains
+description: Install the compilers and recorders exercised by the package tests
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+      with:
+        go-version: '1.26.8'
+        cache: false
+    - uses: foundry-rs/foundry-toolchain@908c540300062bd5a7e473851cdb4282204cee09
+      with:
+        version: v1.8.1
+    - name: Install the build test toolchains
+      shell: bash
+      run: |
+        rustup toolchain install '1.98.0' --profile minimal
+        sudo apt-get update
+        sudo apt-get install -y bubblewrap strace
+    - name: Select Zig for the recorder and incremental CI
+      shell: bash
+      run: |
+        zig=$(node --input-type=module <<'NODE'
+        import { findZig } from "./packages/smithers/build/build-cli/scripts/build-observe.mjs"
+        const result = findZig()
+        if ("problem" in result) throw new Error(result.problem)
+        console.log(result.zig)
+        NODE
+        )
+        dirname "$(command -v "$zig")" >> "$GITHUB_PATH"
+        "$zig" version
