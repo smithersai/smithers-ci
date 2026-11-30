@@ -25,6 +25,9 @@ try {
 
   const entry = (subpath) => manifest.name + subpath.slice(1)
   const imports = Object.keys(manifest.exports).filter((key) => key !== "./package.json").map(entry)
+  for (const path of ["esm/effect-resolution.d.ts", "esm/internal/js-extension-siblings.d.ts", "vendor/platform-node.d.ts", "vendor/node-shared/NodeFileSystem.d.ts"]) {
+    assert.ok(statSync(join(consumer, "node_modules/@smthrs/build-cli/dist", path)).isFile(), path)
+  }
   const probe = `
     import assert from "node:assert/strict"
     for (const specifier of ${JSON.stringify(imports)}) {
