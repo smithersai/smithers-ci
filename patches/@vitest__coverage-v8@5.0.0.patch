@@ -1,0 +1,422 @@
+diff --git a/dist/index.js b/dist/index.js
+index 1a4f7dcf0c89e6f5de8b7a27d2faacb7ffbbd3e8..d89f728ee666e4003f2e359c993bcd0d7a486702 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -4,11 +4,93 @@ import { existsSync } from 'node:fs';
+ import { readdir, readFile, rm } from 'node:fs/promises';
+ import inspector from 'node:inspector/promises';
+ import { resolve } from 'node:path';
++import { SourceMap } from 'node:module';
+ import { fileURLToPath } from 'node:url';
+ import { provider } from 'std-env';
+ import { n as normalize, w as writeCoverageFile } from './commands-wCiafWY1.js';
+ import { l as loadProvider } from './load-provider-CdgAx3rL.js';
+ 
++const loaderSourceExtension = /\.(?:[cm]?js|[cm]?ts)$/;
++/**
++* Moves the ranges of a script a module loader rewrote onto the offsets of the file it read, through the source
++* map Node recorded for the script. Returns undefined when the file is not JavaScript or TypeScript, or no map
++* names it. A function whose start maps nowhere in the file (a loader's helper) is dropped, as is a block range.
++*/
++function remapLoaderScript(entry, scriptLength, cached, text) {
++	if (!cached?.data || !cached.lineLengths) return undefined;
++	const url = new URL(entry.url);
++	url.search = "";
++	url.hash = "";
++	const file = fileURLToPath(url);
++	if (!loaderSourceExtension.test(file)) return undefined;
++	let sourceMap;
++	try { sourceMap = new SourceMap(cached.data, { lineLengths: cached.lineLengths }); } catch { return undefined; }
++	const generatedStarts = [0];
++	for (const length of cached.lineLengths) generatedStarts.push(generatedStarts.at(-1) + length + 1);
++	const lineStarts = [0];
++	for (const match of text.matchAll(/\r?\n/g)) lineStarts.push(match.index + match[0].length);
++	const lineOf = (starts, offset) => {
++		let low = 0;
++		let high = starts.length - 1;
++		while (low < high) {
++			const middle = (low + high + 1) >> 1;
++			if (starts[middle] <= offset) low = middle;
++			else high = middle - 1;
++		}
++		return low;
++	};
++	let named = false;
++	const toFile = (offset) => {
++		const line = lineOf(generatedStarts, offset);
++		const column = offset - generatedStarts[line];
++		const found = sourceMap.findEntry(line, column);
++		if (found?.originalSource === undefined || lineStarts[found.originalLine] === undefined) return undefined;
++		let source;
++		try { source = fileURLToPath(new URL(found.originalSource, url)); } catch { return undefined; }
++		if (source !== file) return undefined;
++		named = true;
++		// The map names some tokens only, such as the operand before an operator V8 starts a range at. The text past
++		// the entry is the loader's copy of the file's: the offset keeps its distance from it, within the entry's line.
++		const past = found.generatedLine === line ? column - found.generatedColumn : 0;
++		const lineEnd = (lineStarts[found.originalLine + 1] ?? text.length + 1) - 1;
++		return Math.min(text.length, lineEnd, lineStarts[found.originalLine] + found.originalColumn + past);
++	};
++	// A range starts at the token its mapping names. It ends after the token holding its last character: the
++	// mapping names that token's first character, and an identifier or number continues past it.
++	const toEnd = (offset) => {
++		let end = toFile(offset - 1);
++		if (end === undefined) return undefined;
++		end++;
++		while (end < text.length && /[\w$]/.test(text[end - 1]) && /[\w$]/.test(text[end])) end++;
++		return end;
++	};
++	const toRange = (range) => {
++		const startOffset = toFile(range.startOffset);
++		const endOffset = toEnd(range.endOffset);
++		return startOffset === undefined || endOffset === undefined || endOffset <= startOffset ? undefined : { startOffset, endOffset, count: range.count };
++	};
++	const functions = [];
++	for (const fn of entry.functions) {
++		const [outer, ...blocks] = fn.ranges;
++		if (!outer) continue;
++		const whole = outer.startOffset === 0 && outer.endOffset === scriptLength ? { startOffset: 0, endOffset: text.length, count: outer.count } : toRange(outer);
++		if (!whole) continue;
++		// A loader may drop an arrow's parentheses ("(x: T) =>" runs as "x=>"), but the file's function node
++		// starts at them, and a function's count is read at its node's start.
++		for (let start = whole.startOffset; start > 0; ) {
++			while (start > 0 && /\s/.test(text[start - 1])) start--;
++			if (text[start - 1] !== "(") break;
++			whole.startOffset = --start;
++		}
++		const ranges = blocks.map(toRange).filter((range) => range && range.startOffset >= whole.startOffset && range.endOffset <= whole.endOffset);
++		ranges.sort((left, right) => left.startOffset - right.startOffset || right.endOffset - left.endOffset);
++		functions.push({ ...fn, ranges: [whole, ...ranges] });
++	}
++	// The ranges now index the file as written, not Vite's transform of it: a distinct URL keeps them out of a
++	// worker's script of the same file. The provider converts them apart and adds their hits (addLoaderCoverage).
++	return named ? { url: `${url.href}?loader-source-map`, functions } : undefined;
++}
++
+ let enabled = false;
+ const mod = {
+ 	extendedContextCoverageDir: undefined,
+@@ -44,7 +126,14 @@ const mod = {
+ 		// Reduce amount of data sent over rpc by doing some early result filtering
+ 		for (const entry of coverage.result) {
+ 			if (filterResult(entry)) {
+-				entry.startOffset = options?.moduleExecutionInfo?.get(normalize(fileURLToPath(entry.url)))?.startOffset || 0;
++				// VM scripts may use virtual file URLs that cannot name a native file or Vite module.
++				let filename;
++				try { filename = fileURLToPath(entry.url); } catch { continue; }
++				if (new URL(entry.url).searchParams.has("tsx-namespace")) continue;
++				// Native loaders do not run Vite's transform; its offsets and map cannot describe their code.
++				const execution = options?.moduleExecutionInfo?.get(normalize(filename));
++				if (!execution) continue;
++				entry.startOffset = execution.startOffset || 0;
+ 				result.push(entry);
+ 			}
+ 		}
+@@ -56,20 +145,53 @@ const mod = {
+ 				await rm(path);
+ 				return content;
+ 			}));
++			// A child's script indexes the file as written, never Vite's transform of it. A loader such as
++			// `node --import=vibelang/register` runs other code under the same URL, and merging its offsets into a
++			// worker's script of that URL corrupts both. Keep a child's script when Node ran the file as written:
++			// its top-level range spans exactly the file's length. A JavaScript or TypeScript script a loader such
++			// as tsx rewrote is kept when Node recorded the loader's source map: its ranges move to the file's own
++			// offsets, which Vitest's type stripping preserves. Other rewritten scripts are dropped. Every kept
++			// script converts apart from a worker's script of the same file (addLoaderCoverage): Vite's SSR
++			// transform rewrites imports, so a worker's offsets differ from the file's even for plain JavaScript.
++			const fileTexts = new Map();
++			const fileText = async (url) => {
++				let path;
++				try { path = fileURLToPath(url); } catch { return undefined; }
++				if (!fileTexts.has(path)) fileTexts.set(path, await readFile(path, "utf8").catch(() => undefined));
++				return fileTexts.get(path);
++			};
++			let loaderScripts = 0;
+ 			for (const content of contents) {
+ 				const json = JSON.parse(content);
+ 				for (const entry of json.result) {
+ 					if (filterResult(entry)) {
++						const scriptLength = Math.max(0, ...entry.functions.map((fn) => fn.ranges[0]?.endOffset ?? 0));
++						const text = await fileText(entry.url);
++						if (scriptLength !== text?.length) {
++							const remapped = text === undefined ? undefined : remapLoaderScript(entry, scriptLength, json["source-map-cache"]?.[entry.url], text);
++							if (!remapped) {
++								loaderScripts++;
++								continue;
++							}
++							entry.url = remapped.url;
++							entry.functions = remapped.functions;
++						} else {
++							const url = new URL(entry.url);
++							url.search = "";
++							url.hash = "";
++							entry.url = `${url.href}?loader-source-map`;
++						}
+ 						entry.startOffset = 0;
+ 						entry.isExtendedContext = true;
+ 						result.push(entry);
+ 					}
+ 				}
+ 			}
++			if (loaderScripts > 0) result.loaderScripts = loaderScripts;
+ 		}
+ 		const coverageFilesDirectory = options?.coverageFilesDirectory;
+ 		assert(coverageFilesDirectory, "coverageFilesDirectory is required");
+-		return await writeCoverageFile(coverageFilesDirectory, { result });
++		return await writeCoverageFile(coverageFilesDirectory, { result, loaderScripts: result.loaderScripts ?? 0 });
+ 	},
+ 	async stopCoverage({ isolate }) {
+ 		if (isolate === false) {
+diff --git a/dist/provider.js b/dist/provider.js
+index 07ecd376670f3d648d0745632862debc22cba049..1680839ac6d55ebe0a736f5be2db66d8ccbd18b3 100644
+--- a/dist/provider.js
++++ b/dist/provider.js
+@@ -16,6 +16,122 @@ import 'node:fs/promises';
+ var version = "5.0.0";
+ 
+ const FILE_PROTOCOL = "file://";
++// Marks a child script that indexes the file as written: run natively, or remapped through a loader's source map.
++const LOADER_SOURCE_MAP = "?loader-source-map";
++/**
++* Adds remapped child-process coverage to the coverage of the same files. A file no worker loaded through Vite keeps
++* the child's counters. Otherwise a child's hits go only to the counter Vite's conversion has at the same location;
++* adding the child's own counters would count one statement twice and report its unmatched copy as missed. A child's
++* script converted through Vite's code (projectLoaderScript) has exactly Vite's locations.
++*/
++function addLoaderCoverage(coverageMap, loaderCoverageMap) {
++	const files = new Set(coverageMap.files());
++	const key = (loc) => `${loc.start.line}:${loc.start.column}-${loc.end.line}:${loc.end.column}`;
++	for (const file of loaderCoverageMap.files()) {
++		const loader = loaderCoverageMap.fileCoverageFor(file);
++		if (!files.has(file)) {
++			coverageMap.addFileCoverage(loader);
++			continue;
++		}
++		const target = coverageMap.fileCoverageFor(file).data;
++		const source = loader.data;
++		const add = (targetMap, sourceMap, targetHits, sourceHits, locate, addHits) => {
++			const sourceIds = new Map(Object.entries(sourceMap).map(([id, item]) => [locate(item), id]));
++			for (const [id, item] of Object.entries(targetMap)) {
++				const sourceId = sourceIds.get(locate(item));
++				if (sourceId !== undefined) targetHits[id] = addHits(targetHits[id], sourceHits[sourceId]);
++			}
++		};
++		const sum = (left, right) => left + right;
++		add(target.statementMap, source.statementMap, target.s, source.s, key, sum);
++		add(target.fnMap, source.fnMap, target.f, source.f, (fn) => key(fn.loc), sum);
++		add(target.branchMap, source.branchMap, target.b, source.b, (branch) => `${branch.type}:${key(branch.loc)}:${branch.locations.map(key).join(",")}`, (left, right) => left.map((hits, index) => hits + right[index]));
++	}
++}
++const BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
++/**
++* Decodes a source map's mappings into one array per generated line of [column, source, line, column] segments,
++* with zero-based lines. A segment that names no source has one field.
++*/
++function decodeMappings(mappings) {
++	const lines = [];
++	const state = [0, 0, 0, 0];
++	for (const line of mappings.split(";")) {
++		const segments = [];
++		state[0] = 0;
++		for (const text of line.split(",")) {
++			if (!text) continue;
++			const fields = [];
++			let value = 0;
++			let shift = 0;
++			for (const char of text) {
++				const digit = BASE64.indexOf(char);
++				value += (digit & 31) << shift;
++				if (digit & 32) {
++					shift += 5;
++					continue;
++				}
++				fields.push(value & 1 ? -(value >>> 1) : value >>> 1);
++				value = 0;
++				shift = 0;
++			}
++			const segment = [];
++			for (let index = 0; index < Math.min(fields.length, 4); index++) segment.push(state[index] += fields[index]);
++			segments.push(segment);
++		}
++		lines.push(segments);
++	}
++	return lines;
++}
++/**
++* Projects a child script that indexes the file as written onto the code Vite's transform gave a worker: each
++* generated position takes the child's count at the position of the file Vite's map names for it. The projection
++* then converts with the worker's code, map and syntax tree, so its counters carry the worker's locations exactly.
++* Two conversions of one file otherwise disagree on columns (each map places a node's start and end its own way),
++* and the counters addLoaderCoverage matches by location never meet. Returns undefined when the map does not name
++* the file.
++*/
++function projectLoaderScript(functions, text, code, map, file) {
++	const source = map.sources.findIndex((href) => {
++		try { return fileURLToPath(href) === file; } catch { return false; }
++	});
++	if (source < 0 || typeof map.mappings !== "string") return undefined;
++	// The child's count at each offset of the file: its innermost range there, as ast-v8-to-istanbul reads it.
++	const ranges = functions.flatMap((fn) => fn.ranges).filter((range) => range.endOffset > range.startOffset);
++	ranges.sort((left, right) => (right.endOffset - right.startOffset) - (left.endOffset - left.startOffset));
++	const counts = new Float64Array(text.length + 1);
++	for (const range of ranges) counts.fill(range.count, Math.min(range.startOffset, text.length), Math.min(range.endOffset, text.length + 1));
++	const fileLines = [0];
++	for (const match of text.matchAll(/\r?\n/g)) fileLines.push(match.index + match[0].length);
++	// A generated position between two segments copies the text after the earlier one: it takes the count at the
++	// same distance past that segment's position in the file, within the segment's line.
++	const projected = new Float64Array(code.length).fill(counts[0]);
++	const codeLines = [0];
++	for (const match of code.matchAll(/\r?\n/g)) codeLines.push(match.index + match[0].length);
++	const segments = [];
++	for (const [line, lineSegments] of decodeMappings(map.mappings).entries()) {
++		if (codeLines[line] === undefined) break;
++		for (const [column, segmentSource, originalLine, originalColumn] of lineSegments) {
++			const at = Math.min(code.length, codeLines[line] + column);
++			const lineEnd = codeLines[line + 1] ?? code.length;
++			if (segmentSource !== source || fileLines[originalLine] === undefined) segments.push({ at, lineEnd });
++			else segments.push({ at, lineEnd, from: fileLines[originalLine] + originalColumn, fromEnd: (fileLines[originalLine + 1] ?? text.length + 1) - 1 });
++		}
++	}
++	for (const [index, segment] of segments.entries()) {
++		if (segment.from === undefined) continue;
++		const end = Math.min(segments[index + 1]?.at ?? code.length, segment.lineEnd);
++		for (let at = segment.at; at < end; at++) projected[at] = counts[Math.min(segment.from + at - segment.at, segment.fromEnd, text.length)];
++	}
++	const projectedRanges = [];
++	for (let start = 0; start < projected.length; ) {
++		let end = start + 1;
++		while (end < projected.length && projected[end] === projected[start]) end++;
++		projectedRanges.push({ startOffset: start, endOffset: end, count: projected[start] });
++		start = end;
++	}
++	return [{ functionName: "", isBlockCoverage: true, ranges: [{ startOffset: 0, endOffset: code.length, count: counts[0] }, ...projectedRanges] }];
++}
+ const debug = createDebug("vitest:coverage");
+ class V8CoverageProvider extends BaseCoverageProvider {
+ 	name = "v8";
+@@ -47,11 +163,18 @@ class V8CoverageProvider extends BaseCoverageProvider {
+ 		const start = debug.enabled ? performance.now() : 0;
+ 		const coverageMap = this.createCoverageMap();
+ 		const mergedScripts = new Map();
++		// Child scripts remapped through a loader's source map index the file as written. They convert through
++		// Vite's code where Vite transforms the file, and against the file as written otherwise; addLoaderCoverage
++		// adds their hits to Vite's counters.
++		const loaderScripts = new Map();
++		const loaderCoverageMap = this.createCoverageMap();
+ 		const autoAttachSubprocess = this.options.autoAttachSubprocess;
+ 		await this.readCoverageFiles({
+ 			onFileRead(coverage) {
++				if (coverage.loaderScripts) debug("Dropped %d child-process scripts a module loader rewrote", coverage.loaderScripts);
+ 				for (const script of coverage.result) {
+-					const previous = mergedScripts.get(script.url);
++					const scripts = script.url.endsWith(LOADER_SOURCE_MAP) ? loaderScripts : mergedScripts;
++					const previous = scripts.get(script.url);
+ 					const merged = mergeScriptCovs(previous ? [previous, script] : [script]);
+ 					const startOffset = previous?.startOffset || script.startOffset || 0;
+ 					const isExtendedContext = previous?.isExtendedContext || script.isExtendedContext;
+@@ -59,7 +182,7 @@ class V8CoverageProvider extends BaseCoverageProvider {
+ 					if (autoAttachSubprocess && isExtendedContext) {
+ 						merged.isExtendedContext = true;
+ 					}
+-					mergedScripts.set(merged.url, merged);
++					scripts.set(merged.url, merged);
+ 				}
+ 			},
+ 			onFinished: async (project, environment) => {
+@@ -68,9 +191,12 @@ class V8CoverageProvider extends BaseCoverageProvider {
+ 				const converted = await this.convertCoverage({ result: Array.from(mergedScripts.values()) }, project, environment);
+ 				coverageMap.merge(converted);
+ 				mergedScripts.clear();
++				loaderCoverageMap.merge(await this.convertCoverage({ result: Array.from(loaderScripts.values()) }, project, environment));
++				loaderScripts.clear();
+ 			},
+ 			onDebug: debug
+ 		});
++		addLoaderCoverage(coverageMap, loaderCoverageMap);
+ 		// Include untested files when all tests were run (not a single file re-run)
+ 		// or if previous results are preserved by "cleanOnRerun: false"
+ 		if (this.options.include != null && (allTestsRun || !this.options.cleanOnRerun)) {
+@@ -158,7 +284,7 @@ class V8CoverageProvider extends BaseCoverageProvider {
+ 			this.ctx.logger.error(`Failed to parse ${filename}. Excluding it from coverage.\n`, error);
+ 			return {};
+ 		}
+-		return await astV8ToIstanbul({
++		const coverage = await astV8ToIstanbul({
+ 			code: result.code,
+ 			sourceMap: result.map,
+ 			ast,
+@@ -173,10 +299,8 @@ class V8CoverageProvider extends BaseCoverageProvider {
+ 				if (type === "statement" && node.type === "VariableDeclarator" && node.id.type === "Identifier" && node.id.name.startsWith("__vite_ssr_import_")) {
+ 					return true;
+ 				}
+-				// SSR transformed import binding
+-				if (type === "statement" && node.type === "VariableDeclarator" && node.init && node.init.type === "MemberExpression" && node.init.object.type === "MemberExpression" && node.init.object.object.type === "Identifier" && node.init.object.object.name.startsWith("__vite_ssr_import_")) {
+-					return true;
+-				}
++				// A member initializer such as const tree = __vite_ssr_import_0__.Mod.EMPTY is user code.
++				// Generated imports are filtered by their binding name above; sourcemaps discard unmapped scaffolding.
+ 				// SSR transformed exports vite@>6.3.5
+ 				if (type === "statement" && node.type === "ExpressionStatement" && node.expression.type === "AssignmentExpression" && node.expression.left.type === "MemberExpression" && node.expression.left.object.type === "Identifier" && node.expression.left.object.name === "__vite_ssr_exports__") {
+ 					return true;
+@@ -215,6 +339,39 @@ class V8CoverageProvider extends BaseCoverageProvider {
+ 				}
+ 			}
+ 		});
++		// Source maps use Infinity for an open-ended original line. Normalize that sentinel before
++		// Istanbul merges native subprocess and transformed coverage of the same source span.
++		// Otherwise an executed finite span and its zero-count open-ended copy become two counters.
++		const sourceText = new Map();
++		for (const [index, source] of (result.map?.sources || []).entries()) {
++			try {
++				sourceText.set(fileURLToPath(new URL(source, filename)), result.map.sourcesContent?.[index]);
++			} catch {}
++		}
++		let normalized = 0;
++		for (const [file, data] of Object.entries(coverage)) {
++			let path;
++			try { path = file.startsWith(FILE_PROTOCOL) ? fileURLToPath(file) : file; }
++			catch { continue; }
++			const source = sourceText.get(path) ?? await promises.readFile(path, "utf8").catch(() => undefined);
++			if (typeof source !== "string") continue;
++			const lines = source.split(/\r?\n/);
++			const normalizeRange = (range) => {
++				const position = range?.end;
++				if (position?.column === Infinity && lines[position.line - 1] !== undefined) {
++					position.column = lines[position.line - 1].length;
++					normalized++;
++				}
++			};
++			for (const range of Object.values(data.statementMap)) normalizeRange(range);
++			for (const fn of Object.values(data.fnMap)) { normalizeRange(fn.decl); normalizeRange(fn.loc); }
++			for (const branch of Object.values(data.branchMap)) {
++				normalizeRange(branch.loc);
++				for (const range of branch.locations) normalizeRange(range);
++			}
++		}
++		if (normalized) debug("Normalized %d open-ended source positions", normalized);
++		return coverage;
+ 	}
+ 	async getSources(url, onTransform, functions = [], isExtendedContext = false) {
+ 		// TODO: need to standardize file urls before this call somehow, this is messy
+@@ -296,8 +453,19 @@ class V8CoverageProvider extends BaseCoverageProvider {
+ 					start = performance.now();
+ 					timeout = setTimeout(() => debug(c.bgRed(`File "${fileURLToPath(url)}" is taking longer than 3s`)), 3e3);
+ 				}
+-				const sources = await this.getSources(url, onTransform, functions, isExtendedContext);
+-				coverageMap.merge(await this.remapCoverage(url, startOffset, sources, functions));
++				// A child's script of a file Vite can transform converts through the worker's code (projectLoaderScript).
++				// Without Vite's map, it converts against the file as written.
++				let projected;
++				if (url.endsWith(LOADER_SOURCE_MAP)) {
++					const fileUrl = url.slice(0, -LOADER_SOURCE_MAP.length);
++					const file = fileURLToPath(fileUrl);
++					const text = await promises.readFile(file, "utf8").catch(() => undefined);
++					const vite = text === undefined ? undefined : await this.getSources(fileUrl, onTransform);
++					const projectedFunctions = vite?.map ? projectLoaderScript(functions, text, vite.code, vite.map, file) : undefined;
++					if (projectedFunctions) projected = await this.remapCoverage(fileUrl, 0, vite, projectedFunctions);
++				}
++				if (projected) coverageMap.merge(projected);
++				else coverageMap.merge(await this.remapCoverage(url, startOffset, await this.getSources(url, onTransform, functions, isExtendedContext), functions));
+ 				if (debug.enabled) {
+ 					clearTimeout(timeout);
+ 					const diff = performance.now() - start;

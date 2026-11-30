@@ -15,7 +15,7 @@ flowchart LR
 You do not need special credentials to test, replay, or audit changes.
 
 ```sh
-bun install
+pnpm install --frozen-lockfile
 bun run fast-check
 bun run audit:untrusted
 ```

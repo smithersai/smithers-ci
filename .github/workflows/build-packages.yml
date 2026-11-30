@@ -1,0 +1,111 @@
+name: Build packages
+
+on:
+  pull_request:
+    paths:
+      - 'packages/**'
+      - 'apps/bazel-site/**'
+      - 'patches/**'
+      - 'pnpm-*'
+      - '.github/workflows/build-packages.yml'
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Package to publish
+        required: true
+        type: choice
+        options:
+          - verify-only
+          - build
+          - targets
+          - build-cli
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-jj
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.1'
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - name: Build and pack the libraries and both Linux recorders
+        env:
+          SMITHERS_NATIVE: required
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/packages"
+          for dir in packages/smithers/build{,/targets,/build-cli}; do
+            pnpm -C "$dir" build
+            pnpm -C "$dir" pack --pack-destination "$RUNNER_TEMP/packages"
+          done
+          pnpm --filter @smthrs/ci-program build
+      - name: Test an installed consumer of the three local tarballs
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/build-consumer"
+          cd "$RUNNER_TEMP/build-consumer"
+          echo '{"private":true}' > package.json
+          npm install --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP"/packages/*.tgz
+          node --input-type=module -e 'for (const name of ["build", "targets", "build-cli"]) await import("@smthrs/" + name)'
+          node -e 'for (const name of ["build", "targets", "build-cli"]) require("@smthrs/" + name)'
+          node_modules/.bin/smithers-build --help
+          for platform in linux-x64 linux-arm64; do
+            test -x "node_modules/@smthrs/build-cli/native/out/$platform/smthrs-observe"
+          done
+          file node_modules/@smthrs/build-cli/native/out/linux-x64/smthrs-observe | grep 'x86-64'
+          file node_modules/@smthrs/build-cli/native/out/linux-arm64/smthrs-observe | grep 'aarch64'
+      - name: Test the extracted packages and documentation
+        run: |
+          set -euo pipefail
+          for pkg in @smthrs/build @smthrs/targets @smthrs/build-cli @smthrs/build-infra @smthrs/ci-program; do
+            pnpm --fail-if-no-match --filter "$pkg" exec vitest run
+          done
+          pnpm --filter @smithers-ci/bazel-site test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-packages
+          path: ${{ runner.temp }}/packages/*.tgz
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.package != 'verify-only'
+    needs: verify
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - uses: actions/download-artifact@v4
+        with:
+          name: build-packages
+          path: packages
+      - name: Publish the verified package
+        env:
+          PACKAGE: ${{ inputs.package }}
+        run: |
+          set -euo pipefail
+          for candidate in packages/*.tgz; do
+            name=$(tar -xOf "$candidate" package/package.json | node -pe 'JSON.parse(require("node:fs").readFileSync(0)).name')
+            if [[ "$name" == "@smthrs/$PACKAGE" ]]; then
+              npm publish "$candidate" --tag next --access public --provenance --ignore-scripts
+              exit 0
+            fi
+          done
+          exit 1

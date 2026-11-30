@@ -22,7 +22,7 @@ try {
   execFileSync("npm", ["install", ...offline, "--ignore-scripts", "--no-audit", "--no-fund", tarball, "@types/node@" + manifest.devDependencies["@types/node"]], { cwd: consumer, stdio: "inherit" })
 
   const entry = (subpath) => manifest.name + subpath.slice(1)
-  const imports = Object.keys(manifest.exports).map(entry)
+  const imports = Object.keys(manifest.exports).filter((key) => key !== "./package.json").map(entry)
   const probe = `
     import assert from "node:assert/strict"
     for (const specifier of ${JSON.stringify(imports)}) {
@@ -30,7 +30,8 @@ try {
       const api = await import(specifier)
       assert.ok(Object.keys(api).length, specifier)
     }
-    import { Audit, Trust } from "smithers-ci"
+    import { Audit, Trust, Command } from "smithers-ci"
+    assert.equal(Command.name, "smithers-ci")
     import { ratingForScore } from "smithers-ci/audit"
     assert.equal(Audit.ratingForScore, ratingForScore)
     assert.equal(ratingForScore(100), "pass")
@@ -39,10 +40,14 @@ try {
   node(["--input-type=module", "-e", probe])
   const types = imports.map((name, index) => `import * as api${index} from ${JSON.stringify(name)}\nvoid api${index}`).join("\n")
   writeFileSync(join(consumer, "check.mts"), types + '\nimport { ratingForScore } from "smithers-ci/audit"\nconst score: "pass" | "average" | "fail" = ratingForScore(90)\nvoid score\n')
-  node([resolve("node_modules/typescript/bin/tsc"), "--module", "nodenext", "--target", "es2023", "--strict", "--noEmit", "check.mts"])
+  node([resolve("node_modules/typescript/bin/tsc"), "--module", "nodenext", "--target", "es2023", "--types", "node", "--strict", "--noEmit", "check.mts"])
   const cli = join(consumer, "node_modules/.bin/smithers-ci")
-  assert.match(execFileSync(cli, ["--help"], { cwd: consumer, encoding: "utf8" }), /smithers-ci audit/)
-  const inventory = JSON.parse(execFileSync(cli, ["inventory", "--json"], { cwd: consumer, encoding: "utf8" }))
+  assert.match(execFileSync(cli, ["--help"], { cwd: consumer, encoding: "utf8" }), /inventory/)
+  assert.match(execFileSync(cli, ["cloud", "--help"], { cwd: consumer, encoding: "utf8" }), /smithers-ci cloud inventory/)
+  const incremental = spawnSync(cli, ["inventory", "--json"], { cwd: consumer, encoding: "utf8" })
+  assert.notEqual(incremental.status, 0)
+  assert.match(incremental.stderr, /not a git repository with a commit/)
+  const inventory = JSON.parse(execFileSync(cli, ["cloud", "inventory", "--json"], { cwd: consumer, encoding: "utf8" }))
   assert.deepEqual(inventory.workflows, [])
   // Consumer projects have no wiki, history or home file: each check names what is missing and writes nothing.
   for (const [args, message] of [[["wiki", "check"], "Missing wiki/"], [["history", "verify"], "Missing history/mythical-history.json"], [["home", "check"], "Missing .smithers/home.json"]]) {
@@ -55,7 +60,7 @@ try {
     execFileSync("tar", ["-xzf", tarball, "-C", work])
     const packedBin = join(work, "package", manifest.bin[manifest.name])
     assert.equal(statSync(packedBin).mode & 0o111, 0o111, "packed bin must be executable")
-    assert.match(execFileSync(packedBin, ["--help"], { cwd: consumer, encoding: "utf8" }), /smithers-ci audit/)
+    assert.match(execFileSync(packedBin, ["cloud", "--help"], { cwd: consumer, encoding: "utf8" }), /smithers-ci cloud/)
   }
   mkdirSync(output, { recursive: true })
   copyFileSync(tarball, join(output, filename))

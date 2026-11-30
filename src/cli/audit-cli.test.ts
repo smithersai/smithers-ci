@@ -369,7 +369,7 @@ describe("Normal CLI Audit & Trust Provenance (real bin/smithers-ci.mjs entry po
 
   it("uses actual checkout identity and fail-closed elevation in replay CLI as well", () => {
     const expectedCheckout = resolveCheckoutIdentity(REPO_ROOT, cleanCliEnv())
-    const replayOk = runRealCli(["replay", "--json"], {
+    const replayOk = runRealCli(["cloud", "replay", "--json"], {
       env: cleanCliEnv({ SMITHERS_CONTROL_SECRET: "must-not-self-sign-replay-0123456789" })
     })
     expect(replayOk.status, replayOk.stderr).toBe(0)
@@ -385,7 +385,7 @@ describe("Normal CLI Audit & Trust Provenance (real bin/smithers-ci.mjs entry po
     expect(report.provenanceBadge).toBe("UNTRUSTED COMMUNITY")
     expect(report.cacheWritesPerformed).toBe(0)
 
-    const replayBlocked = runRealCli(["replay", "--trust", "trusted:sandbox"])
+    const replayBlocked = runRealCli(["cloud", "replay", "--trust", "trusted:sandbox"])
     expect(replayBlocked.status).toBe(1)
     expect(replayBlocked.stderr).toMatch(/Missing integration/i)
   })

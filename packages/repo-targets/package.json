@@ -1,0 +1,17 @@
+{
+  "name": "@smithers-ci/project-checks",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@smthrs/targets": "workspace:*",
+    "tinyglobby": "0.2.15",
+    "yaml": "2.9.0",
+    "typescript": "5.9.3",
+    "vibelang": "0.0.13",
+    "effect": "4.1.1"
+  }
+}

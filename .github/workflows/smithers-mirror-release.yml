@@ -33,15 +33,17 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "26"
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.4.1"
 
+      - uses: pnpm/action-setup@v4
+
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Run full trusted backpressure checks and Lighthouse audit
         env:
@@ -116,6 +118,7 @@ jobs:
     name: Publish npm Package & GitHub Release
     needs: [trusted-audit-and-build]
     if: startsWith(github.ref, 'refs/tags/v')
+    environment: npm-publish
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -126,7 +129,7 @@ jobs:
       - name: Setup Node.js with npm provenance
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "26"
           registry-url: "https://registry.npmjs.org"
 
       - name: Download verified Lighthouse Audit artifact
@@ -135,15 +138,9 @@ jobs:
           name: smithers-ci-trusted-bundle-${{ github.sha }}
 
       - name: Publish to npm with provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          if [ -n "${NODE_AUTH_TOKEN:-}" ]; then
-            candidate="dist/npm/$(node -p 'const p=require("./package.json"); p.name + "-" + p.version').tgz"
-            npm publish "$candidate" --access public --tag next --provenance
-          else
-            echo "NPM_TOKEN not configured on this mirror yet. Skipping npm publish."
-          fi
+          candidate="dist/npm/$(node -p 'const p=require("./package.json"); p.name + "-" + p.version').tgz"
+          npm publish "$candidate" --access public --tag next --provenance --ignore-scripts
 
       - name: Create GitHub Release with Lighthouse Audit attached
         env:

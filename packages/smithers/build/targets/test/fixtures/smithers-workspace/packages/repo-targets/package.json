@@ -1,0 +1,35 @@
+{
+  "name": "@smthrs/repo-targets",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "smthrs": {
+    "group": "tooling"
+  },
+  "description": "Build defaults and AI review rules for the Smithers repository.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "check": "vibelang --noEmit"
+  },
+  "dependencies": {
+    "@effect/sql-pg": "4.1.1",
+    "@smthrs/targets": "workspace:*",
+    "effect": "4.1.1",
+    "vibelang": "0.0.13"
+  },
+  "devDependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.85",
+    "@smthrs/fuzz": "workspace:*",
+    "@smthrs/plan": "workspace:*",
+    "@vitest/coverage-v8": "5.0.0",
+    "fast-check": "4.9.0",
+    "typescript": "5.9.3",
+    "vibelang-runtime": "0.0.13",
+    "vibelang-unplugin": "0.0.13",
+    "vibelang-vite": "0.0.13",
+    "vitest": "5.0.0"
+  }
+}

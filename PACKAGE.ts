@@ -1,55 +1,35 @@
-// Smithers 1.0 incremental build graph for smithersai/smithers-ci.
-// Stratifies fast-check (seconds), medium-check (audit + wiki + home + history),
-// and full-check (UI build + full bundle) so unchanged targets replay from
-// https://build.smithers.sh without rerunning.
-export const Package = {
-  name: "smithers-ci",
-  targets: {
-    typecheck: {
-      kind: "check",
-      command: "bun run typecheck",
-      inputs: ["tsconfig.json", "src/**/*.ts", "app/src/**/*.{ts,tsx}", "worker/**/*.ts", "scripts/**/*.ts"]
-    },
-    test: {
-      kind: "test",
-      command: "bun run test",
-      inputs: [
-        ".gitignore", ".github/workflows/*.yml", ".smithers/*.json", ".smithers/WORKSPACE.ts",
-        "PACKAGE.ts", "package.json", "tsconfig.json", "vitest.config.ts", "README.md", "CONTRIBUTING.md", "MAINTAINERS.md",
-        "bin/smithers-ci.mjs", "src/**/*.ts", "worker/**/*.ts", "scripts/**/*.ts", "app/src/**/*.{ts,tsx}", "wiki/**/*", "history/**/*.json"
-      ]
-    },
-    wikiCheck: {
-      kind: "docs",
-      command: "bun run wiki:check",
-      inputs: ["wiki/**/*.md", "src/wiki/WikiEngine.ts", ".smithers/coding-project.json"]
-    },
-    homeCheck: {
-      kind: "check",
-      command: "bun run home:check",
-      inputs: [".smithers/home.json", "src/factory/Audience.ts"]
-    },
-    historyVerify: {
-      kind: "check",
-      command: "bun run history:verify",
-      inputs: ["history/mythical-history.json", "src/history/MythicalHistory.ts"]
-    },
-    audit: {
-      kind: "audit",
-      command: "bun run audit",
-      deps: ["typecheck", "test", "wikiCheck", "homeCheck", "historyVerify"],
-      outputs: [".smithers/reports/lighthouse-audit.json", ".smithers/reports/lighthouse-audit.html"]
-    },
-    buildUi: {
-      kind: "build",
-      command: "bun run build:ui",
-      deps: ["audit"],
-      inputs: ["app/**/*", "scripts/generate-snapshot.ts"],
-      outputs: ["dist/ui/**"]
-    },
-    ci: {
-      kind: "group",
-      deps: ["typecheck", "test", "wikiCheck", "homeCheck", "historyVerify", "audit", "buildUi"]
-    }
-  }
-} as const
+import { Smithers } from "@smthrs/targets"
+
+export const rootJSDocConfig = Smithers.file("//eslint.jsdoc.js")
+export const rootInvariantsConfig = Smithers.file("//eslint.invariants.js")
+export const docsWriter = Smithers.Agent.ClaudeCode({ model: "opus" })
+export const referenceStyle = Smithers.file("//apps/site/prompts/reference-style.md")
+
+// These scripts read the checked-out workspace and toolchain. Their results stay local.
+const script = (
+  name: string,
+  inputs: readonly string[],
+  deps: Parameters<typeof Smithers.ToolBuild>[0]["deps"] = [],
+  outputs: readonly string[] = []
+) => Smithers.ToolBuild({
+  tool: "bun",
+  command: "bun",
+  args: ["run", name],
+  inputs: inputs.map((path) => path.includes("*") ? Smithers.glob(path) : Smithers.file(path)),
+  outputs,
+  deps,
+  env: {},
+  cache: false
+})
+
+const typecheck = script("typecheck", ["tsconfig.json", "src/**/*.ts", "app/src/**/*.{ts,tsx}", "worker/**/*.ts", "scripts/**/*.ts"])
+const test = script("test",
+  [".gitignore", ".github/workflows/*.yml", ".smithers/*.json", ".smithers/WORKSPACE.ts", "PACKAGE.ts", "package.json", "tsconfig.json", "vitest.config.ts", "README.md", "CONTRIBUTING.md", "MAINTAINERS.md", "bin/smithers-ci.mjs", "src/**/*.ts", "worker/**/*.ts", "scripts/**/*.ts", "app/src/**/*.{ts,tsx}", "wiki/**/*", "history/**/*.json"])
+const wikiCheck = script("wiki:check", ["wiki/**/*.md", "src/wiki/WikiEngine.ts", ".smithers/coding-project.json"])
+const homeCheck = script("home:check", [".smithers/home.json", "src/factory/Audience.ts"])
+const historyVerify = script("history:verify", ["history/mythical-history.json", "src/history/MythicalHistory.ts"])
+const audit = script("audit", [], [typecheck, test, wikiCheck, homeCheck, historyVerify], [".smithers/reports/lighthouse-audit.json", ".smithers/reports/lighthouse-audit.html"])
+const buildUi = script("build:ui", ["app/**/*", "scripts/generate-snapshot.ts"], [audit], ["dist/ui"])
+const ci = Smithers.Suite({ tests: [typecheck, test, wikiCheck, homeCheck, historyVerify, audit, buildUi] })
+
+export const Package = Smithers.Package({ targets: { typecheck, test, wikiCheck, homeCheck, historyVerify, audit, buildUi, ci } })

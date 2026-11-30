@@ -1,3 +1,5 @@
+import { Smithers as S } from "@smthrs/targets"
+
 /**
  * The coding factory that develops smithersai/smithers-ci on Smithers Cloud
  * (https://smithers.sh/smithersai/smithers-ci), mirroring to GitHub
@@ -5,7 +7,7 @@
  *
  * Projected into .smithers/factory.json and .smithers/home.json.
  */
-export const factory = {
+export const Factory = {
   summary:
     "Smithers CI: kernel-recorded incremental CI, Lighthouse backpressure audits, shared cloud object store, authenticated Cloud MCP, Obsidian wiki, and Mythical History.",
   maintainers: ["roninjin10"],
@@ -83,3 +85,8 @@ export const factory = {
     }
   ]
 } as const
+
+export const factory = S.Factory({
+  summary: "Incremental CI, shared build cache, Lighthouse audits, and the Smithers CI factory.",
+  flows: Factory.flows.map(({ id, summary, featured }) => S.Flow({ flow: id, summary, featured }))
+})

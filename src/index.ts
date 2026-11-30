@@ -11,3 +11,5 @@ export * as Wiki from "./wiki/WikiEngine.ts"
 export * as Audience from "./factory/Audience.ts"
 export * as Factory from "./factory/FactoryState.ts"
 export * as Mcp from "./mcp/McpServer.ts"
+
+export * from "#incremental-contracts"
