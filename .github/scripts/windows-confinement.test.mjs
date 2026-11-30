@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
 
-const workflow = readFileSync(new URL("../workflows/windows-confinement.yml", import.meta.url), "utf8")
+const workflow = readFileSync(new URL("../workflows/windows-confinement.yml", import.meta.url), "utf8").replace(/\r\n/g, "\n")
 const provision = workflow.split("      - name: Provision WSL2\n")[1]?.split("      - name:")[0]
 
 // Conversion is not an idempotent assertion: WSL returns
