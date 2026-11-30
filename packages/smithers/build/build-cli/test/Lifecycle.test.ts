@@ -195,7 +195,7 @@ it("refuses artifacts without summaries and artifact known-red entries", async (
 it("warns through the real doctor command when artifacts lack a policy", async () => {
   const root = await fixture()
   const served = ChildProcess.spawnSync(process.execPath, [
-    fileURLToPath(new URL("../../../bin/smithers.mjs", import.meta.url)),
+    fileURLToPath(new URL("bin/smithers.mjs", import.meta.resolve("@smthrs/cli/package.json"))),
     "doctor",
     "--root",
     root,
