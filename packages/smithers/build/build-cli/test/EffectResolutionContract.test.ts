@@ -77,7 +77,7 @@ describe("declaration dependency preflight", () => {
       declaration,
       "import * as AgentAction from \"@smthrs/agent/AgentAction\"; export default AgentAction.make"
     )
-    const owner = new URL("../../../src/bin.ts", import.meta.url).href
+    const owner = import.meta.resolve("@smthrs/cli/package.json")
     const child = spawnSync(process.execPath, [
       "--input-type=module",
       "-e",

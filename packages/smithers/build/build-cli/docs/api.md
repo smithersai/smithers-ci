@@ -74,6 +74,8 @@ while keeping that same containment. Supply faulty service implementations
 to exercise lost notifications, read errors or process failures without
 replacing platform modules.
 
+`@smthrs/build-cli/TrustedReview` exposes `prepareSource` for reading immutable revisions through a supplied `ReviewSource`. Pass its result to `reviewPrepared` to execute the selected policy.
+
 Trusted review refuses duplicate or inconsistent index labels with the tagged
 `smithers-build/ReviewRefused` error and code `invalid_index_labels`. A proposed
 policy projection exceeding the review file limit uses the same tag with code

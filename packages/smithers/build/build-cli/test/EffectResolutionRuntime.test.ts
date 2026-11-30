@@ -392,9 +392,9 @@ describe.each(["esm", "cjs"])("%s declaration runtime", (runtime) => {
   )
 })
 
-it("discovers the real workspace target catalog through the public source CLI", async ({ signal }) => {
+it("discovers the real workspace target catalog through the installed public CLI", async ({ signal }) => {
   const repo = new URL("../../../../../", import.meta.url)
-  const bin = new URL("../../../bin/smithers.mjs", import.meta.url)
+  const bin = new URL("bin/smithers.mjs", import.meta.resolve("@smthrs/cli/package.json"))
   // The test's own timeout bounds the CLI through `signal`. The command takes
   // 8 to 16 s alone on 4 vCPUs; a fixed 30 s cap ran out under the release
   // gates job's load (dry run 43293593020). A failed exit rejects with its output.
@@ -403,5 +403,5 @@ it("discovers the real workspace target catalog through the public source CLI", 
     [fileURLToPath(bin), "targets", "--workspace", fileURLToPath(repo)],
     { cwd: repo, env: process.env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, signal }
   )
-  expect(stdout).toContain("//:targetIndex")
+  expect(stdout).toContain("//packages/smithers/build:lib")
 })

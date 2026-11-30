@@ -386,7 +386,8 @@ describe("implementationFingerprint", () => {
    * implementation produced. Nothing about attrs, the lockfile, or the
    * function text changes below — only a helper's bytes.
    */
-  it.each(["targets/Input.ts", "platform-node/DestinationProxy.ts"])(
+  const hostModuleExtension = NodePath.extname(import.meta.resolve("@smthrs/platform-node"))
+  it.each(["targets/Input.ts", `platform-node/DestinationProxy${hostModuleExtension}`])(
     "changes when helper %s changes, with no salt to remember",
     async (relative) => {
       const roots = productionSourceRoots()
