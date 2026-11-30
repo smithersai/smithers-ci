@@ -13,7 +13,7 @@ import * as Fs from "node:fs/promises"
 import * as Os from "node:os"
 import * as NodePath from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
-import { Package as jjWasm } from "./fixtures/jj-wasm/PACKAGE.ts"
+import { Package as jjWasm } from "./fixtures/cargo-workspace/packages/smithers/flows/jj-wasm/PACKAGE.ts"
 import * as PackageDiscovery from "../src/PackageDiscovery.ts"
 import * as PackageExec from "../src/PackageExec.ts"
 import { PackageIndex } from "../src/PackageIndex.ts"
@@ -357,7 +357,7 @@ it("the declared Rust formatter write set covers the crate sources without escap
   const { changes } = Target.metadata(jjWasm.cargoFmt).attrs as { changes: ReadonlyArray<string> }
   const writeSet = changes.map((path) => Input.resolvePath(packagePath, path))
   const source = `${packagePath}/src/abi.rs`
-  expect(await Fs.readFile(new URL("./fixtures/jj-wasm/src/abi.rs", import.meta.url), "utf8")).not.toBe("")
+  expect(await Fs.readFile(new URL("./fixtures/cargo-workspace/packages/smithers/flows/jj-wasm/src/abi.rs", import.meta.url), "utf8")).not.toBe("")
   expect(writeSet.some((pattern) => NodePath.matchesGlob(source, pattern))).toBe(true)
   for (
     const outside of ["packages/smithers-ffi/src/lib.rs", `${packagePath}/Cargo.toml`, `${packagePath}/PACKAGE.ts`]

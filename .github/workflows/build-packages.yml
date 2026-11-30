@@ -37,7 +37,8 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.4.1'
-      - uses: pnpm/action-setup@v4
+      - name: Install the declared pnpm beside Node for confined commands
+        run: npm install --global --ignore-scripts "$(node -p "require('./package.json').packageManager")"
       - run: pnpm install --frozen-lockfile
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
         with:
@@ -80,10 +81,14 @@ jobs:
       - name: Test the extracted packages and documentation
         run: |
           set -euo pipefail
+          status=0
           for pkg in @smthrs/build @smthrs/targets @smthrs/build-cli @smthrs/build-infra @smthrs/ci-program; do
-            pnpm --fail-if-no-match --filter "$pkg" exec vitest run
+            echo "::group::$pkg"
+            pnpm --fail-if-no-match --filter "$pkg" exec vitest run || status=1
+            echo "::endgroup::"
           done
-          pnpm --filter @smithers-ci/bazel-site test
+          pnpm --filter @smithers-ci/bazel-site test || status=1
+          exit "$status"
       - uses: actions/upload-artifact@v4
         with:
           name: build-packages

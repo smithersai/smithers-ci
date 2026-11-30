@@ -1237,7 +1237,16 @@ export const Package = S.Package({ owners: { owners: ["child-owner"], upstream: 
 
   it("prints human tables without color codes under --ui plain even when color is forced", async () => {
     const root = await packageFixture()
-    const colored = { TERM: "xterm-256color", NO_COLOR: undefined, FORCE_COLOR: "1" }
+    const colored = {
+      TERM: "xterm-256color",
+      NO_COLOR: undefined,
+      FORCE_COLOR: "1",
+      CI: undefined,
+      CONTINUOUS_INTEGRATION: undefined,
+      BUILD_NUMBER: undefined,
+      GITHUB_ACTIONS: undefined,
+      TF_BUILD: undefined
+    }
     const render = (ui: string) =>
       serve(root, ["targets", "//...", "--audience", "human", "--ui", ui], true, (config) => ({
         ...config,
