@@ -1,3 +1,4 @@
+import { createRequire } from "node:module"
 import { Fuzz } from "@smthrs/fuzz"
 import { Arbitrary, Effect, Schema } from "effect"
 import { describe, expect, it } from "vitest"
@@ -270,9 +271,11 @@ describe("@smthrs/ci Expression, Jail, Environment & Failures fuzz invariants", 
             const sw = Environment.softwareEnvironment({ JAVA_HOME: "/usr/lib/jvm", SECRET_TOKEN: "ghp_nope" })
             if ("SECRET_TOKEN" in sw) return false
 
-            const reaperDarwin = Environment.reaperProgram(() => "/nonexistent", "darwin", "arm64")
+            const resolveMissing = (name: string): string =>
+              createRequire(import.meta.url).resolve(`./fixtures/no-install/${name}`)
+            const reaperDarwin = Environment.reaperProgram(resolveMissing, "darwin", "arm64")
             if (reaperDarwin !== undefined) return false
-            const reaperMissing = Environment.reaperProgram(() => "/nonexistent", "linux", "x64")
+            const reaperMissing = Environment.reaperProgram(resolveMissing, "linux", "x64")
             if (reaperMissing !== undefined) return false
             return true
           }),
