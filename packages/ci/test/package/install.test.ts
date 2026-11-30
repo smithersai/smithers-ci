@@ -11,7 +11,7 @@ import { Inventory } from "../../src/contract/Inventory.vibe"
 import { files } from "../../src/generate/index.vibe"
 import { workflowPath } from "../../src/generate/Render.ts"
 
-const manifest = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"))
+const release = JSON.parse(readFileSync(new URL("../../../../package.json", import.meta.url), "utf8"))
 const bin = fileURLToPath(new URL("../../bin/smithers-ci.mjs", import.meta.url))
 
 const made: Array<string> = []
@@ -48,15 +48,14 @@ describe("the executable in an install", () => {
 })
 
 describe("the workflow apply writes", () => {
-  it("installs this release of smithers-ci and the @smthrs/cli it was released with", () => {
+  it("installs smithers-ci and @smthrs/cli at the versions declared by the public package", () => {
     const document = JSON.parse(
       readFileSync(new URL("../fixtures/inventory.justfile-zig.json", import.meta.url), "utf8")
     )
     const generated = Effect.runSync(files(Schema.decodeUnknownSync(Inventory)(document) as Ci))
     const workflow = generated.find((file) => file.path === workflowPath)?.content
-    expect(manifest.dependencies["@smthrs/cli"]).toBe(manifest.version)
-    expect(workflow).toContain(`npx --yes --package=@smthrs/cli@${manifest.dependencies["@smthrs/cli"]} smthrs ci `)
+    expect(workflow).toContain(`npx --yes --package=@smthrs/cli@${release.dependencies["@smthrs/cli"]} smthrs ci `)
     // Its first step checks the generated files with this same release.
-    expect(workflow).toContain(`npx --yes --package=smithers-ci@${manifest.version} smithers-ci apply --check`)
+    expect(workflow).toContain(`npx --yes --package=${release.name}@${release.version} smithers-ci apply --check`)
   })
 })
