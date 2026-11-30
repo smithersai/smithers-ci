@@ -20,19 +20,18 @@ import { delimiter, dirname, join, resolve } from "node:path"
 import { after, before, describe, it } from "node:test"
 import { fileURLToPath } from "node:url"
 import { parse } from "yaml"
-import { releaseRegistry } from "../../../../.smithers/flows/release/release-registry.mjs"
+import { packCandidates } from "../../../../scripts/pack-candidates.mjs"
+import { releaseRegistry } from "../../../../scripts/release-registry.mjs"
 
 const repositoryRoot = fileURLToPath(new URL("../../../../", import.meta.url))
 
 const packRelease = () => {
   const directory = mkdtempSync(join(tmpdir(), "smithers-ci-packs-"))
-  execFileSync(process.execPath, [".smithers/flows/release/pack-release.mjs", directory, "--built"], {
-    cwd: repositoryRoot,
-    stdio: ["ignore", "ignore", "inherit"]
-  })
+  packCandidates(directory)
   return directory
 }
 
+const rootManifest = JSON.parse(readFileSync(join(repositoryRoot, "package.json"), "utf8"))
 const given = process.argv[2]
 const packs = given === undefined ? packRelease() : resolve(given)
 const entries = JSON.parse(readFileSync(join(packs, "manifest.json"), "utf8"))
@@ -240,7 +239,7 @@ for (const way of ways) {
         const step = parse(workflow).jobs.ci.steps.find((each) =>
           typeof each.run === "string" && each.run.startsWith("npx ") && each.run.includes(" smthrs ci ")
         )
-        assert.ok(step?.run.includes(`--package=@smthrs/cli@${packed.version} `), workflow)
+        assert.ok(step?.run.includes(`--package=@smthrs/cli@${rootManifest.dependencies["@smthrs/cli"]} `), workflow)
         const temporary = join(root, "runner-temp")
         mkdirSync(temporary)
         const filled = runnerStep(step, {

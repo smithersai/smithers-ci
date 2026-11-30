@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test links.test.mjs"
+    "test": "node --test links.test.mjs deployment.test.mjs"
   },
   "dependencies": {
     "alchemy": "2.0.0-beta.85",

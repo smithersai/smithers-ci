@@ -44,13 +44,11 @@ jobs:
           SMITHERS_NATIVE: required
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/packages"
-          for dir in packages/smithers/build{,/targets,/build-cli}; do
-            pnpm -C "$dir" build
-            pnpm -C "$dir" pack --pack-destination "$RUNNER_TEMP/packages"
-          done
-          pnpm --filter @smthrs/ci-program build
-      - name: Test an installed consumer of the three local tarballs
+          node scripts/pack-candidates.mjs "$RUNNER_TEMP/packages"
+          node --test scripts/observe-gate.test.mjs
+          node scripts/observe-gate.mjs "$RUNNER_TEMP/packages"
+          node packages/ci/test/package/tarball.e2e.mjs "$RUNNER_TEMP/packages"
+      - name: Test an installed consumer of all four local tarballs
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/build-consumer"

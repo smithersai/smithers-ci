@@ -1,7 +1,7 @@
 {
   "name": "@smthrs/build-cli",
   "type": "module",
-  "version": "1.0.0-rc.23",
+  "version": "1.0.0-rc.24",
   "license": "MIT",
   "smthrs": {
     "group": "tooling",
@@ -105,7 +105,8 @@
     "./effect-resolution.d": null,
     "./engine": "./src/engine.ts",
     "./main": "./src/main.ts",
-    "./CreateApp": null
+    "./CreateApp": null,
+    "./TrustedReview": "./src/TrustedReview.ts"
   },
   "files": [
     "src/**/*.js",
@@ -706,7 +707,17 @@
           "default": "./dist/cjs/main.js"
         }
       },
-      "./CreateApp": null
+      "./CreateApp": null,
+      "./TrustedReview": {
+        "import": {
+          "types": "./dist/esm/TrustedReview.d.ts",
+          "default": "./dist/esm/TrustedReview.js"
+        },
+        "require": {
+          "types": "./dist/cjs/TrustedReview.d.ts",
+          "default": "./dist/cjs/TrustedReview.js"
+        }
+      }
     }
   },
   "scripts": {

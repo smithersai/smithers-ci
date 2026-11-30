@@ -53,36 +53,55 @@ describe("remote state cancellation and deadlines", () => {
   })
 
   it.each(["GET", "PUT", "DELETE"] as const)("bounds an R2 %s before any response", async method => {
-    let request: Request | undefined
-    const bucket = r2StateBucket({
-      ...credentials,
-      timeoutMs: 20,
-      fetch: async (input, init) => { request = new Request(input, init); return pending() }
-    })
-    const result = method === "GET" ? bucket.get(key)
-      : method === "PUT" ? bucket.put(key, "{}", { ifAbsent: true }) : bucket.delete(key)
-    await expect(result).rejects.toThrow("R2 state " + method + " " + key + " timed out")
-    expect(request?.method).toBe(method)
-    expect(request?.signal.aborted).toBe(true)
+    vi.useFakeTimers()
+    try {
+      const entered = Promise.withResolvers<void>()
+      let request: Request | undefined
+      const bucket = r2StateBucket({
+        ...credentials,
+        timeoutMs: 20,
+        fetch: async (input, init) => { request = new Request(input, init); entered.resolve(); return pending() }
+      })
+      const result = method === "GET" ? bucket.get(key)
+        : method === "PUT" ? bucket.put(key, "{}", { ifAbsent: true }) : bucket.delete(key)
+      const expired = expect(result).rejects.toThrow("R2 state " + method + " " + key + " timed out")
+      await entered.promise
+      await vi.advanceTimersByTimeAsync(20)
+      await expired
+      expect(request?.method).toBe(method)
+      expect(request?.signal.aborted).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it.each([200, 403])("bounds a pending GET response body with status %s and cancels its reader", async status => {
-    let cancelled = false
-    let signal: AbortSignal | undefined
-    const bucket = r2StateBucket({
-      ...credentials,
-      timeoutMs: 20,
-      fetch: async (input, init) => {
-        signal = new Request(input, init).signal
-        return new Response(new ReadableStream({
-          start(controller) { controller.enqueue(new TextEncoder().encode("partial")) },
-          cancel() { cancelled = true; return Promise.reject(new Error("cancel refused")) }
-        }), { status, headers: { etag: '"v1"' } })
-      }
-    })
-    await expect(bucket.get(key)).rejects.toThrow("R2 state GET " + key + " timed out")
-    expect(signal?.aborted).toBe(true)
-    expect(cancelled).toBe(true)
+    vi.useFakeTimers()
+    try {
+      const entered = Promise.withResolvers<void>()
+      let cancelled = false
+      let signal: AbortSignal | undefined
+      const bucket = r2StateBucket({
+        ...credentials,
+        timeoutMs: 20,
+        fetch: async (input, init) => {
+          signal = new Request(input, init).signal
+          return new Response(new ReadableStream({
+            start(controller) { controller.enqueue(new TextEncoder().encode("partial")) },
+            pull() { entered.resolve() },
+            cancel() { cancelled = true; return Promise.reject(new Error("cancel refused")) }
+          }), { status, headers: { etag: '"v1"' } })
+        }
+      })
+      const expired = expect(bucket.get(key)).rejects.toThrow("R2 state GET " + key + " timed out")
+      await entered.promise
+      await vi.advanceTimersByTimeAsync(20)
+      await expired
+      expect(signal?.aborted).toBe(true)
+      expect(cancelled).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("bounds a response whose cancellation never finishes", async () => {

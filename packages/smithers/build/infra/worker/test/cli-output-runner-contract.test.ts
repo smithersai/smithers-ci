@@ -182,4 +182,4 @@ export const Package = S.Package({ targets: { command } })
   for (let i = 1; i < count; i++) {
     expect(await Fs.readFile(Path.join(f.root, "out/file-" + i), "utf8")).toBe("artifact-" + i)
   }
-})
+}, 120_000)

@@ -121,7 +121,7 @@
     "@smthrs/plan": "1.0.0-rc.23",
     "@smthrs/platform-node": "1.0.0-rc.23",
     "@smthrs/scorers": "1.0.0-rc.23",
-    "@smthrs/targets": "1.0.0-rc.23",
+    "@smthrs/targets": "1.0.0-rc.24",
     "@types/ws": "8.18.2",
     "jsonc-parser": "3.3.1",
     "redis": "6.2.1",

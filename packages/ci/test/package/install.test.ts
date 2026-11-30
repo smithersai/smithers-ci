@@ -55,7 +55,7 @@ describe("the workflow apply writes", () => {
     const generated = Effect.runSync(files(Schema.decodeUnknownSync(Inventory)(document) as Ci))
     const workflow = generated.find((file) => file.path === workflowPath)?.content
     expect(manifest.dependencies["@smthrs/cli"]).toBe(manifest.version)
-    expect(workflow).toContain(`npx --yes --package=@smthrs/cli@${manifest.version} smthrs ci `)
+    expect(workflow).toContain(`npx --yes --package=@smthrs/cli@${manifest.dependencies["@smthrs/cli"]} smthrs ci `)
     // Its first step checks the generated files with this same release.
     expect(workflow).toContain(`npx --yes --package=smithers-ci@${manifest.version} smithers-ci apply --check`)
   })

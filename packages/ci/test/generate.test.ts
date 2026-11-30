@@ -49,7 +49,8 @@ import {
 } from "../src/generate/Render.ts"
 import { compiledCode as replayed } from "../src/replay/index.vibe"
 
-const releaseVersion: string = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version
+const packageManifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"))
+const releaseVersion: string = packageManifest.version
 
 const fixture = (name: string): InventoryDocument =>
   Schema.decodeUnknownSync(Inventory)(JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8")))
@@ -1040,7 +1041,7 @@ describe("how many targets run at once", () => {
       "      # Targets that can write the same files run one at a time.\n      - run: >-\n"
     )
     expect(smthrsRun(workflowOf(two))).toBe(
-      `npx --yes --package=@smthrs/cli@${releaseVersion} smthrs ci '//...' --jobs 1 --cache-dir "${stateDirectory}"`
+      `npx --yes --package=@smthrs/cli@${packageManifest.dependencies["@smthrs/cli"]} smthrs ci '//...' --jobs 1 --cache-dir "${stateDirectory}"`
     )
     // A target that can write the tree beside one held to its inputs: the held one could read a half-written file.
     const beside = inventory([job("a", [part("a:1:ui", "ui")]), job("b", [step("b:1", "make")])])

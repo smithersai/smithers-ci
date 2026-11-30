@@ -1,3 +1,4 @@
+import { packCandidates } from "./pack-candidates.mjs"
 // Install the publishable artifact outside the repository, as an ordinary consumer would.
 import assert from "node:assert/strict"
 import { execFileSync, spawnSync } from "node:child_process"
@@ -14,12 +15,13 @@ const offline = process.argv.includes("--offline") ? ["--offline"] : []
 const node = (args) => execFileSync(process.execPath, args, { cwd: consumer, encoding: "utf8" })
 
 try {
-  execFileSync("npm", ["pack", "--pack-destination", work], { stdio: "inherit" })
+  const entries = packCandidates(work)
+  const buildTarballs = entries.filter((entry) => entry.name !== manifest.name).map((entry) => join(work, entry.filename))
   const filename = manifest.name + "-" + manifest.version + ".tgz"
   const tarball = join(work, filename)
   mkdirSync(consumer)
   writeFileSync(join(consumer, "package.json"), JSON.stringify({ private: true, type: "module" }))
-  execFileSync("npm", ["install", ...offline, "--ignore-scripts", "--no-audit", "--no-fund", tarball, "@types/node@" + manifest.devDependencies["@types/node"]], { cwd: consumer, stdio: "inherit" })
+  execFileSync("npm", ["install", ...offline, "--ignore-scripts", "--no-audit", "--no-fund", ...buildTarballs, tarball, "@types/node@" + manifest.devDependencies["@types/node"]], { cwd: consumer, stdio: "inherit" })
 
   const entry = (subpath) => manifest.name + subpath.slice(1)
   const imports = Object.keys(manifest.exports).filter((key) => key !== "./package.json").map(entry)
@@ -29,6 +31,15 @@ try {
       assert.match(import.meta.resolve(specifier), /\\.js$/)
       const api = await import(specifier)
       assert.ok(Object.keys(api).length, specifier)
+    }
+    const { createRequire } = await import("node:module")
+    const require = createRequire(import.meta.url)
+    for (const name of ["@smthrs/build", "@smthrs/targets", "@smthrs/build-cli", "@smthrs/build-cli/TrustedReview"]) {
+      assert.ok(Object.keys(await import(name)).length, name)
+      assert.ok(Object.keys(require(name)).length, name)
+    }
+    for (const name of ["@smthrs/build", "@smthrs/targets", "@smthrs/build-cli"]) {
+      assert.equal(require(name + "/package.json").version, ${JSON.stringify(manifest.version)})
     }
     import { Audit, Trust, Command } from "smithers-ci"
     assert.equal(Command.name, "smithers-ci")
@@ -63,7 +74,8 @@ try {
     assert.match(execFileSync(packedBin, ["cloud", "--help"], { cwd: consumer, encoding: "utf8" }), /smithers-ci cloud/)
   }
   mkdirSync(output, { recursive: true })
-  copyFileSync(tarball, join(output, filename))
+  for (const entry of entries) copyFileSync(join(work, entry.filename), join(output, entry.filename))
+  copyFileSync(join(work, "manifest.json"), join(output, "manifest.json"))
   console.log(`Verified ${filename} on Node ${process.versions.node}: ${imports.length} public imports and their declarations, CLI help, inventory, missing-input checks and the packed executable bin.`)
 } finally {
   rmSync(work, { recursive: true, force: true })

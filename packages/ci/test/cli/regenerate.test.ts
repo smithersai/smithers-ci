@@ -24,7 +24,7 @@ afterAll(() =>
   })
 )
 
-const release: string = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version
+const manifest = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"))
 
 /** Each program the workflow installs with `npx`, as this checkout has it. */
 const programs: Readonly<Record<string, string>> = {
@@ -57,7 +57,7 @@ const commandsOf = (root: string): ReadonlyArray<{ readonly run: string; readonl
     const installed = /^npx --yes --package=(\S+)@(\S+) (\S+) /.exec(step.run)
     expect(installed, step.run).not.toBeNull()
     const [whole, name, version, program] = installed as unknown as [string, string, string, string]
-    expect(version).toBe(release)
+    expect(version).toBe(name === "smithers-ci" ? manifest.version : manifest.dependencies[name])
     const entry = programs[`${name}@${program}`]
     expect(entry, whole).toBeDefined()
     // The runner's temporary directory is one of this test's own. Any other value GitHub fills is from the
