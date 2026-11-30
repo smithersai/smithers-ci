@@ -423,7 +423,8 @@ export const sandboxRequest = (
    * mechanism for this one run.
    */
   scratchRoot?: string | undefined,
-  workspaceRoot = scratchRoot
+  workspaceRoot = scratchRoot,
+  sharedGoCacheConfigured = false
 ): ExecSandbox.Request => {
   const reads = new Set<string>()
   // A link input is placed as a link, never bound: binding its path would
@@ -510,14 +511,15 @@ export const sandboxRequest = (
     ...node.outDirs,
     ...node.cleanOutDirs
   ])
-  // Creating a writable bind also creates its directory. Only Go starts a fresh
-  // compile cache. Other tools may reuse the real directory once it exists.
+  // A writable bind creates its directory. A cold cache is needed by Go targets
+  // and by a confined tool using the workspace fallback for a configured shared cache.
   if (workspace.cache.goBuild !== false) {
     const goCache = `${cacheDirectory}/${GoCache.directoryName}`
     const existing = workspaceRoot === undefined
       ? undefined
       : NodeFs.lstatSync(NodePath.join(workspaceRoot, goCache), { throwIfNoEntry: false })
-    if (node.rule.startsWith("Go.") || existing?.isDirectory()) writes.add(goCache)
+    const initialize = existing === undefined && (node.rule.startsWith("Go.") || sharedGoCacheConfigured)
+    if (initialize || existing?.isDirectory()) writes.add(goCache)
   }
   const writeFiles = new Set<string>([...node.outFiles, ...node.cleanPaths])
   if (node.declaredOutputs !== undefined) {
@@ -931,6 +933,7 @@ const executeWith = (
     // A child repository runs this CLI over its own declarations; it inherits
     // the same scrubbed environment, never the parent's cache credentials.
     const hostEnvironment = options.environment ?? process.env
+    const sharedGoCacheConfigured = NodePath.isAbsolute(hostEnvironment[GoCache.environmentName] ?? "")
     const repoResolutions = RepoResolution.resolver(index, hostEnvironment)
     const reports = new Map<string, Executor.TargetReport>()
     const notGreen = new Set<string>()
@@ -1395,7 +1398,8 @@ const executeWith = (
     ): Effect.Effect<ExecSandbox.Request, unknown> =>
       Effect.gen(function*() {
         const sandbox = sandboxRequest(
-          node, planned.nodes, index.workspace, cacheDirectory, candidateReads, undefined, workspaceRoot
+          node, planned.nodes, index.workspace, cacheDirectory, candidateReads, undefined, workspaceRoot,
+          sharedGoCacheConfigured
         )
         // Dependency grants are bound by the planner. Resolving a new link here
         // would let post-plan filesystem changes create new host authority.
@@ -2110,7 +2114,9 @@ const executeWith = (
           )
           return yield* unproven
         }
-        const scratch = sandboxRequest(node, planned.nodes, index.workspace, cacheDirectory, [], root)
+        const scratch = sandboxRequest(
+          node, planned.nodes, index.workspace, cacheDirectory, [], root, root, sharedGoCacheConfigured
+        )
         // An evidence node never opts out of confinement, so the host either
         // has a mechanism with a scratch layer or says what it lacks. Without
         // the layer a confined run still reads a tool's own state inside an
@@ -2905,7 +2911,9 @@ const executeWith = (
      * bounds where it wrote.
      */
     const spawnAdmitted = (node: PackageNode): ReadonlyArray<string> | undefined => {
-      const request = sandboxRequest(node, planned.nodes, index.workspace, cacheDirectory, [], undefined, root)
+      const request = sandboxRequest(
+        node, planned.nodes, index.workspace, cacheDirectory, [], undefined, root, sharedGoCacheConfigured
+      )
       const host = services.sandboxHost()
       if (!ExecSandbox.enforceable(request, host)) return undefined
       let workspaceRoot: string

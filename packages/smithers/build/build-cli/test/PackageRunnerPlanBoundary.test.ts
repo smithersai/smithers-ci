@@ -1069,11 +1069,15 @@ describe("planned sandbox authority", () => {
     const graph = new Map([[filegroup.label, filegroup], [cargo.label, cargo]])
     expect(sandboxRequest(goNode, graph, options.index.workspace, ".flows").writes).toContain(".flows/go-build")
     const root = options.index.root
+    expect(sandboxRequest(consumer, graph, options.index.workspace, ".flows", [], undefined, root, true).writes)
+      .toContain(".flows/go-build")
     await Fs.mkdir(Path.join(root, ".flows/go-build"), { recursive: true })
     expect(sandboxRequest(consumer, graph, options.index.workspace, ".flows", [], undefined, root).writes)
       .toContain(".flows/go-build")
     const disabled = { ...options.index.workspace, cache: { ...options.index.workspace.cache, goBuild: false } }
     expect(sandboxRequest(goNode, graph, disabled, ".flows", [], undefined, root).writes).not.toContain(".flows/go-build")
+    expect(sandboxRequest(consumer, graph, disabled, ".flows", [], undefined, root, true).writes)
+      .not.toContain(".flows/go-build")
     expect(new Set(request.writeFiles)).toEqual(new Set(["bundle.js", "out.txt", "plain.txt"]))
     expect(request.readOnly).toEqual([".flows/cache", ".flows/plan", ".flows/evidence", ".flows/nix", ".flows/cas"])
   })

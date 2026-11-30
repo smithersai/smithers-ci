@@ -40,9 +40,9 @@ A host that builds many checkouts of one repository can give them one
 compile cache: set `SMITHERS_GO_CACHE` to an absolute directory. Planning and
 every unconfined tool (`sandbox: "none"`) then use that directory, and
 `cache status` and `cache prune` measure and cap it from any of the
-checkouts. A confined tool keeps the workspace's own `go-build`: it can write
-only inside its workspace, and a directory one checkout's sandboxed target
-could write is a cache every other checkout would trust.
+checkouts. With this host option set, a confined tool can initialize its own
+workspace's `go-build` even on its first run. The configured shared path stays
+outside that tool's writable directories.
 
 `cache prune --max-size 40GiB` keeps the action results plus the compile
 cache under a size, evicting the least recently used entries first. It is
