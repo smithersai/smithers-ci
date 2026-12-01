@@ -221,6 +221,20 @@ describe("declaration dependency preflight", () => {
       .toThrowError(expect.objectContaining({ code: "declaration_dependency_mismatch", path: directImportFile }))
   })
 
+  it("refuses an incomplete local targets installation beside another major of Effect", async () => {
+    const directory = await fixture(false)
+    const declaration = Path.join(directory, "PACKAGE.ts")
+    await Fs.writeFile(declaration, `import { Smithers } from "@smthrs/targets"\n`)
+    const effect = Path.join(directory, "node_modules/effect")
+    await Fs.mkdir(effect, { recursive: true })
+    await Fs.writeFile(Path.join(effect, "package.json"), JSON.stringify({ name: "effect", version: "3.0.0" }))
+    const targets = Path.join(directory, "node_modules/@smthrs/targets")
+    await Fs.mkdir(targets, { recursive: true })
+    await Fs.writeFile(Path.join(targets, "index.js"), "export {}\n")
+    expect(() => assertDeclarationDependencies([declaration], { bootstrap: true }))
+      .toThrowError(expect.objectContaining({ code: "declaration_dependency_mismatch", path: declaration }))
+  })
+
   it("refuses a foreign installation even when its metadata cannot be parsed", async () => {
     const directory = await fixture(false)
     await Fs.mkdir(Path.join(directory, "node_modules/effect"), { recursive: true })

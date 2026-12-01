@@ -14,7 +14,7 @@ const summary = await PackageExec.run({
   cacheDirectory: ".flows",
   verb: "auto",
   patterns: ["//:good"],
-  readCache: false,
+  readCache: true,
   environment: { ...process.env, SMTHRS_REPO_CHILD: "1" }
 })
-process.exitCode = summary.ok ? 0 : 1
+process.exitCode = summary.ok && summary.results[0]?.status === process.argv[3] ? 0 : 1

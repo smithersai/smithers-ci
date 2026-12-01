@@ -102,7 +102,7 @@ export const Workspace = S.Workspace("fixture", {
 const input = S.Filegroup({ srcs: [S.file("src/input.txt")] })
 const bench = S.Shell.Test({
   bin: S.Host.bin("node"),
-  args: ["-e", "const fs=require('node:fs'); const v=fs.readFileSync('src/input.txt','utf8').trim(); console.log('BENCH_METRIC=' + v); console.error('BENCH_DETAIL=' + v);"],
+  args: ["-e", "const fs=require('node:fs'); const v=fs.readFileSync('src/input.txt','utf8').trim(); console.log('first-output-line'); for (let i=0;i<100;i++) console.log('x'.repeat(700)); console.log('BENCH_METRIC=' + v); console.error('BENCH_DETAIL=' + v);"],
   data: [input],
   sandbox: "none"
 })
@@ -111,6 +111,7 @@ export const Package = S.Package({ targets: { input, bench } })
     )
     const first = await serve(root, ["test", "//:bench", "--verbose"])
     expect(first.exitCode).toBe(0)
+    expect(first.logs).toContain("first-output-line")
     expect(first.logs).toContain("BENCH_METRIC=42")
     expect(first.logs).toContain("BENCH_DETAIL=42")
 
@@ -118,6 +119,7 @@ export const Package = S.Package({ targets: { input, bench } })
     const second = await serve(root, ["test", "//:bench", "--verbose"])
     expect(second.exitCode).toBe(0)
     expect(second.logs).toContain("//:bench  hit")
+    expect(second.logs).not.toContain("first-output-line")
     expect(second.logs).toContain("BENCH_METRIC=42")
     expect(second.logs).toContain("BENCH_DETAIL=42")
   })

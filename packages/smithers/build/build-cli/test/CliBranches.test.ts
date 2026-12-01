@@ -1581,7 +1581,10 @@ export const Package = S.Package({ targets: { speed: S.NodeBench({ entry, srcs: 
       if (names.includes("write")) expect(result.envelope).toContain("//:speed (write: -80.0%)")
     }
     pretendTTY(true)
-    const human = await serve(root, [...command, "--audience", "human", "--ui", "plain"], true)
+    const human = await serve(root, [...command, "--audience", "human", "--ui", "stream"], true, (config) => ({
+      ...config,
+      environment: { ...config.environment, TERM: "xterm-256color", NO_COLOR: undefined, FORCE_COLOR: "1" }
+    }))
     expect(human.recorded, human.stderr).toBe(1)
     expect(human.stderr).toContain("2 benchmarks regressed by more than 10%")
     const embedded = await serve(root, [...command, "--audience", "human", "--ui", "plain"], true, (config) => ({
@@ -1599,8 +1602,20 @@ export const Package = S.Package({ targets: { speed: S.NodeBench({ entry, srcs: 
         results: [{ label: "//:speed", status: "ran", benchmarks: [{ name: "read", hz: 50 }] }]
       })
     )
-    const stable = await serve(root, [...command, "--audience", "agent"], false)
+    const stable = await serve(root, [...command, "--audience", "agent", "--results-file", "observed.json"], false)
     expect(stable.exitCode, stable.envelope).toBe(0)
+    const receipt = JSON.parse(await Fs.readFile(NodePath.join(root, "observed.json"), "utf8"))
+    expect(receipt.results).toMatchObject([{
+      label: "//:speed",
+      benchmarks: [{ name: "read", hz: 50 }, { name: "write", hz: 20 }]
+    }])
+
+    await write(root, "measure.mjs", "console.log(\"warming up\")")
+    const unmeasured = await serve(root, [...command, "--audience", "agent", "--results-file", "warmup.json"], false)
+    expect(unmeasured.exitCode, unmeasured.envelope).toBe(0)
+    const warmup = JSON.parse(await Fs.readFile(NodePath.join(root, "warmup.json"), "utf8"))
+    expect(warmup.results[0].label).toBe("//:speed")
+    expect(warmup.results[0]).not.toHaveProperty("benchmarks")
   })
 
   it("falls back to the structured error on a red human run when no exit hook exists", async () => {
