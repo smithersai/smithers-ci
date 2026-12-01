@@ -525,6 +525,21 @@ export const Package=S.Package({targets:{producer,command}})`,
       expect(plan.nodes.get("//:command")?.refusal).toContain("a tool edge needs exactly one")
     }
   )
+  it.each([
+    { outputs: { cache: false }, reason: "declares no executable output" },
+    { outputs: { outDirs: ["dist"] }, reason: "0 outFiles and 1 outDirs" },
+    { outputs: { outFiles: ["first", "second"] }, reason: "2 outFiles and 0 outDirs" }
+  ])("explains why a shell build cannot be selected as a tool with $outputs", async ({ outputs, reason }) => {
+    const { options } = await fixture(
+      `const producer=S.Shell.Build({ shell: "true", ...${JSON.stringify(outputs)} })
+const command=S.Shell.Test({bin:producer})
+export const Package=S.Package({targets:{producer,command}})`,
+      {}
+    )
+    const plan = await PackageExec.plan(options)
+    expect(plan.nodes.get("//:command")?.refusal).toContain(reason)
+  })
+
   it("refuses a target tool with no executable output", async () => {
     const { options } = await fixture(
       `const producer=S.Filegroup({srcs:[S.file("//input.txt")]})

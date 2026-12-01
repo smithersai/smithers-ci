@@ -42,7 +42,7 @@ const temporary = async (prefix: string): Promise<string> => {
 }
 
 /** A committed PACKAGE.ts workspace: two tests and a suite that reaches one of them twice. */
-const packageFixture = async (goodShell = "true"): Promise<string> => {
+const packageFixture = async (goodShell = "true", nodeVersion = "26"): Promise<string> => {
   const root = await temporary("smthrs-cli-branches-pkg-")
   await write(
     root,
@@ -52,7 +52,7 @@ const packageJson = S.file("//package.json")
 export const Workspace = S.Workspace("fixture", {
   repository: "git+https://example.invalid/fixture.git",
   cache: S.Cache({ directory: ".flows" }),
-  runtime: S.Runtime.Node({ version: "26" }),
+  runtime: S.Runtime.Node({ version: ${JSON.stringify(nodeVersion)} }),
   packageManager: S.PackageManager.Yarn({ manifest: packageJson, lockfile: S.file("//yarn.lock") }),
   nodeModules: S.Npm.NodeModules({ packageJson }),
 })
@@ -1545,6 +1545,62 @@ describe("PACKAGE.ts branches", () => {
     // in both modes, and the envelope says which one it carries.
     expect(graph.envelope).toContain("format: mermaid")
     expect(graph.envelope).toContain("flowchart LR")
+  })
+
+  it("reports every benchmark regression against a saved baseline and exits unsuccessfully", async () => {
+    const root = await packageFixture("true", process.versions.node)
+    await Fs.mkdir(NodePath.join(root, "node_modules"))
+    await write(
+      root,
+      "PACKAGE.ts",
+      `import { Smithers as S } from "@smthrs/targets"
+const entry = S.file("//measure.mjs")
+export const Package = S.Package({ targets: { speed: S.NodeBench({ entry, srcs: [entry], deps: [] }) } })`
+    )
+    await write(
+      root,
+      "measure.mjs",
+      [
+        `console.log('BENCH_METRIC {"name":"read","hz":50}')`,
+        `console.log('BENCH_METRIC {"name":"write","hz":20}')`
+      ].join("\n")
+    )
+    const command = ["bench", "//:speed", "--compare", "baseline.json", "--fail-on-regression", "10"]
+    for (const names of [["read"], ["read", "write"]]) {
+      const benchmarks = names.map((name) => ({ name, hz: 100 }))
+      await write(
+        root,
+        "baseline.json",
+        JSON.stringify({ version: 1, results: [{ label: "//:speed", status: "ran", benchmarks }] })
+      )
+      const result = await serve(root, [...command, "--audience", "agent"], false)
+      expect(result.exitCode, `${result.envelope}\n${result.stderr}`).toBe(1)
+      expect(result.envelope, result.stderr).toContain("bench_regression")
+      expect(result.envelope).toContain(names.length === 1 ? "1 benchmark regressed" : "2 benchmarks regressed")
+      expect(result.envelope).toContain("//:speed (read: -50.0%)")
+      if (names.includes("write")) expect(result.envelope).toContain("//:speed (write: -80.0%)")
+    }
+    pretendTTY(true)
+    const human = await serve(root, [...command, "--audience", "human", "--ui", "plain"], true)
+    expect(human.recorded, human.stderr).toBe(1)
+    expect(human.stderr).toContain("2 benchmarks regressed by more than 10%")
+    const embedded = await serve(root, [...command, "--audience", "human", "--ui", "plain"], true, (config) => ({
+      ...config,
+      exit: undefined
+    }))
+    expect(embedded.exitCode).toBe(1)
+    expect(embedded.envelope).toContain("bench_regression")
+
+    await write(
+      root,
+      "baseline.json",
+      JSON.stringify({
+        version: 1,
+        results: [{ label: "//:speed", status: "ran", benchmarks: [{ name: "read", hz: 50 }] }]
+      })
+    )
+    const stable = await serve(root, [...command, "--audience", "agent"], false)
+    expect(stable.exitCode, stable.envelope).toBe(0)
   })
 
   it("falls back to the structured error on a red human run when no exit hook exists", async () => {

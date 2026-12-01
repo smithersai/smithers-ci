@@ -225,6 +225,17 @@ describe("check and install", () => {
     expect(drifted.entries).toContainEqual({ file: "pre-commit", status: "stale" })
     await GitHooks.install(root, rendered)
     expect((await GitHooks.check(root, rendered)).clean).toBe(true)
+
+    // Only readable hook scripts can satisfy a binding. A directory at an
+    // unbound event has no generated script to report as stale.
+    const hooks = NodePath.join(root, ".git", "hooks")
+    await Fs.unlink(NodePath.join(hooks, "pre-commit"))
+    await Fs.mkdir(NodePath.join(hooks, "pre-commit"))
+    await Fs.mkdir(NodePath.join(hooks, "pre-push"))
+    expect(await GitHooks.check(root, rendered)).toEqual({
+      clean: false,
+      entries: [{ file: "pre-commit", status: "missing" }, { file: "post-merge", status: "clean" }]
+    })
   })
 
   it("installs into the shared hooks directory from a linked worktree", async () => {

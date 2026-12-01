@@ -156,7 +156,18 @@ jobs:
         run: docker buildx create --name smithers-build-test --driver docker-container --use --bootstrap
       - name: Test Build CLI
         if: matrix.package == 'build-cli'
-        run: pnpm --fail-if-no-match --filter @smthrs/build-cli exec vitest run
+        id: build-cli-tests
+        run: >-
+          pnpm --fail-if-no-match --filter @smthrs/build-cli exec vitest run
+          --coverage.reporter=text --coverage.reporter=json
+          --coverage.reportsDirectory="$RUNNER_TEMP/build-cli-coverage"
+      - name: Save Build CLI coverage diagnostics
+        if: ${{ failure() && steps.build-cli-tests.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-cli-coverage
+          path: ${{ runner.temp }}/build-cli-coverage/coverage-final.json
+          if-no-files-found: warn
       - name: Install PostgreSQL 17 for the cache service's real database
         if: matrix.part == 'rest'
         run: |

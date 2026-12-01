@@ -123,9 +123,11 @@ export const Package = S.Package({ targets: { command: S.Shell.Build({ shell: "i
     await write(root, "helper", "#!/bin/sh\necho first")
     await Fs.chmod(helper, 0o755)
     const originalSdk = process.env["SDKROOT"]
+    const originalDeveloperDir = process.env["DEVELOPER_DIR"]
     const originalHelper = process.env["SMITHERS_WORKSPACE_JJ_EXPORT_BINARY"]
     try {
       process.env["SDKROOT"] = sdk
+      process.env["DEVELOPER_DIR"] = sdk
       process.env["SMITHERS_WORKSPACE_JJ_EXPORT_BINARY"] = helper
       const key = async () => (await PackageExec.plan(options)).workList[0]!.keyPreview
       const first = await key()
@@ -137,6 +139,8 @@ export const Package = S.Package({ targets: { command: S.Shell.Build({ shell: "i
     } finally {
       if (originalSdk === undefined) delete process.env["SDKROOT"]
       else process.env["SDKROOT"] = originalSdk
+      if (originalDeveloperDir === undefined) delete process.env["DEVELOPER_DIR"]
+      else process.env["DEVELOPER_DIR"] = originalDeveloperDir
       if (originalHelper === undefined) delete process.env["SMITHERS_WORKSPACE_JJ_EXPORT_BINARY"]
       else process.env["SMITHERS_WORKSPACE_JJ_EXPORT_BINARY"] = originalHelper
     }

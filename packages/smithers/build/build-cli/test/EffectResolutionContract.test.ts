@@ -231,6 +231,21 @@ describe("declaration dependency preflight", () => {
       }))
   })
 
+  it.each([
+    ["malformed JSON", "{"],
+    ["no version", JSON.stringify({ name: "effect" })],
+    ["a numeric version", JSON.stringify({ name: "effect", version: 3 })],
+    ["an unparseable major", JSON.stringify({ name: "effect", version: "latest" })]
+  ])("refuses a foreign installation whose manifest has %s", async (_label, manifest) => {
+    const directory = await fixture(false)
+    const declaration = Path.join(directory, "WORKSPACE.ts")
+    await Fs.writeFile(declaration, `import { Smithers } from "@smthrs/targets"\n`)
+    await Fs.mkdir(Path.join(directory, "node_modules/effect"), { recursive: true })
+    await Fs.writeFile(Path.join(directory, "node_modules/effect/package.json"), manifest)
+    expect(() => assertDeclarationDependencies([declaration], { bootstrap: true }))
+      .toThrowError(expect.objectContaining({ code: "declaration_dependency_mismatch", path: declaration }))
+  })
+
   it("checks imported helpers before workspace evaluation and preserves the typed refusal", async () => {
     const directory = await fixture(true)
     const helper = Path.join(directory, "nested")

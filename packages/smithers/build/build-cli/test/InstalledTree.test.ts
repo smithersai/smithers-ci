@@ -458,6 +458,64 @@ describe("difference", () => {
 })
 
 describe("identifyAsync", () => {
+  it("preserves the synchronous identity on small installs and through an explicit reader", async () => {
+    const root = await tree()
+    const expected = InstalledTree.identify(root)
+    expect(await InstalledTree.identifyAsync(root)).toEqual(expected)
+    const remembered = InstalledTree.empty()
+    expect(await InstalledTree.identifyAsync(root, remembered, settled)).toEqual(expected)
+    expect(remembered.rows.size).toBe(expected.units)
+  })
+
+  it("remembers settled worker results and discards an old row after its unit changes", async () => {
+    const root = await tree()
+    for (let i = 0; i < 9; i++) await write(root, `pkg-${i}/index.js`, `export default ${i}`)
+    const remembered = InstalledTree.empty()
+    const expected = InstalledTree.identify(root)
+    await expect.poll(async () => {
+      expect(await InstalledTree.identifyAsync(root, remembered)).toEqual(expected)
+      return remembered.rows.size
+    }, { timeout: 10_000 }).toBe(expected.units)
+
+    const unit = Path.join(root, "pkg-1")
+    await write(root, "pkg-1/index.js", "export default 42")
+    const future = new Date(Date.now() + 60_000)
+    await Fs.utimes(Path.join(unit, "index.js"), future, future)
+    remembered.changed = false
+    const measured = await InstalledTree.identifyAsync(root, remembered)
+    expect(measured).toEqual(InstalledTree.identify(root))
+    expect(measured.digest).not.toBe(expected.digest)
+    expect(remembered.rows.has(unit)).toBe(false)
+    expect(remembered.changed).toBe(true)
+  })
+
+  it("measures the same install when another caller clears remembered rows during a worker scan", async () => {
+    const root = await tree()
+    for (let i = 0; i < 9; i++) await write(root, `pkg-${i}/index.js`, `export default ${i}`)
+    const remembered = InstalledTree.empty()
+    const expected = InstalledTree.identify(root, remembered, settled)
+    expect(remembered.rows.size).toBe(expected.units)
+    const measuring = InstalledTree.identifyAsync(root, remembered)
+    remembered.rows.clear()
+    expect(await measuring).toEqual(expected)
+  })
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "returns a worker read error and can measure the same install after read access is restored",
+    async () => {
+      const root = await tree()
+      for (let i = 0; i < 9; i++) await write(root, `pkg-${i}/index.js`, `export default ${i}`)
+      const file = Path.join(root, "pkg-1/index.js")
+      await Fs.chmod(file, 0o000)
+      try {
+        await expect(InstalledTree.identifyAsync(root)).rejects.toMatchObject({ code: "EACCES" })
+      } finally {
+        await Fs.chmod(file, 0o644)
+      }
+      expect(await InstalledTree.identifyAsync(root)).toEqual(InstalledTree.identify(root))
+    }
+  )
+
   it("matches synchronous identify byte-for-byte across worker threads on cold, warm, and mutated trees", async () => {
     const root = await tree()
     for (let i = 0; i < 12; i++) {

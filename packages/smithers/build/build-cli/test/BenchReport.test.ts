@@ -45,6 +45,19 @@ describe("BenchReport", () => {
     ])
   })
 
+  it("keeps a benchmark row when table measurements exceed the numeric range", () => {
+    const overflow = "9".repeat(310)
+    const table = [
+      "name  hz  min  max  mean  p75  p99  rme  samples",
+      `warmup  ${overflow}  ${overflow}  ${overflow}  ${overflow}  ${overflow}  ${overflow}  ±0.5%  ${overflow}`,
+      "ready  20  1  7  3  4  6  ±0.2%  10"
+    ].join("\n")
+    expect(BenchReport.parse(table)).toEqual([
+      { name: "warmup", rme: "±0.5%" },
+      { name: "ready", hz: 20, minMs: 1, maxMs: 7, meanMs: 3, p75Ms: 4, p99Ms: 6, rme: "±0.2%", samples: 10 }
+    ])
+  })
+
   it("parses BENCH_METRIC JSON lines and ignores malformed entries", () => {
     const sample = [
       "BENCH_METRIC not-json",
