@@ -60,9 +60,18 @@ export function parseRepositorySlug(raw: string): string | null {
     return REPO_RE.test(slug) ? slug.toLowerCase() : null
   }
 
-  // Handle HTTP(S) / SSH URLs safely via URL parser (discarding username/password)
+  // Handle HTTP(S) / SSH / git URLs safely via URL parser (discarding username/password).
+  // Reject non-network schemes such as file:// so local paths are never misparsed as owner/repo slugs.
   try {
     const parsed = new URL(normalized)
+    if (
+      parsed.protocol !== "https:" &&
+      parsed.protocol !== "http:" &&
+      parsed.protocol !== "ssh:" &&
+      parsed.protocol !== "git:"
+    ) {
+      return null
+    }
     const parts = parsed.pathname
       .replace(/^\/+|\/+$/g, "")
       .replace(/\.git$/i, "")
@@ -253,6 +262,8 @@ function resolveJjCommit(
     const raw = execFileSync(
       "jj",
       [
+        "--no-pager",
+        "--color=never",
         "log",
         "--no-graph",
         "-R",
@@ -290,6 +301,8 @@ function resolveJjCommit(
         const parentBookmarks = execFileSync(
           "jj",
           [
+            "--no-pager",
+            "--color=never",
             "log",
             "--no-graph",
             "--ignore-working-copy",
@@ -331,12 +344,16 @@ function resolveJjCommit(
 
 function resolveJjRemoteSlug(jjRoot: string, env: NodeJS.ProcessEnv): string | null {
   try {
-    const raw = execFileSync("jj", ["git", "remote", "list", "--ignore-working-copy", "-R", jjRoot], {
-      encoding: "utf8",
-      timeout: 5000,
-      env,
-      stdio: ["ignore", "pipe", "pipe"]
-    })
+    const raw = execFileSync(
+      "jj",
+      ["--no-pager", "--color=never", "git", "remote", "list", "--ignore-working-copy", "-R", jjRoot],
+      {
+        encoding: "utf8",
+        timeout: 5000,
+        env,
+        stdio: ["ignore", "pipe", "pipe"]
+      }
+    )
     let fallback: string | null = null
     for (const line of raw.split(/\r?\n/)) {
       const trimmed = line.trim()

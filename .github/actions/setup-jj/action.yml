@@ -4,13 +4,54 @@ runs:
   using: composite
   steps:
     - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
-        archive="$RUNNER_TEMP/jj-v0.39.0-linux.tar.gz"
-        bin="$RUNNER_TEMP/jj-0.39.0/bin"
-        curl --fail --location --retry 3 --output "$archive" \
-          https://github.com/jj-vcs/jj/releases/download/v0.39.0/jj-v0.39.0-x86_64-unknown-linux-musl.tar.gz
-        echo "8da8d96e9c8696c21ad47847a63d533e249acb0449d9af0f0562b5ea7b024f04  $archive" | sha256sum --check --status
+        case "$(uname -m)" in
+          x86_64)
+            arch="x86_64"
+            asset="jj-v0.39.0-x86_64-unknown-linux-musl.tar.gz"
+            sum="8da8d96e9c8696c21ad47847a63d533e249acb0449d9af0f0562b5ea7b024f04"
+            ;;
+          aarch64|arm64)
+            arch="aarch64"
+            asset="jj-v0.39.0-aarch64-unknown-linux-musl.tar.gz"
+            sum="15bbb0199adf57929d1e3cd90ae0b47356858cbe374814769815a1fb87d5ad1d"
+            ;;
+          *)
+            echo "Unsupported Linux architecture for pinned jj v0.39.0: $(uname -m)" >&2
+            exit 1
+            ;;
+        esac
+
+        bin="${RUNNER_TOOL_CACHE:-$RUNNER_TEMP}/jj/0.39.0/$arch/bin"
+        if [ -x "$bin/jj" ] && "$bin/jj" --version | grep -q '^jj 0\.39\.0'; then
+          "$bin/jj" --version
+          echo "$bin" >> "$GITHUB_PATH"
+          exit 0
+        fi
+
+        archive="$RUNNER_TEMP/$asset"
+        downloaded=0
+        if command -v gh >/dev/null 2>&1 && [ -n "${GH_TOKEN:-}" ]; then
+          for attempt in 1 2 3; do
+            if gh release download v0.39.0 --repo jj-vcs/jj --pattern "$asset" --output "$archive" --clobber; then
+              downloaded=1
+              break
+            fi
+            sleep $((attempt * 2))
+          done
+        fi
+
+        if [ "$downloaded" -ne 1 ]; then
+          curl --fail --silent --show-error --location \
+            --retry 5 --retry-delay 3 --retry-all-errors \
+            --output "$archive" \
+            "https://github.com/jj-vcs/jj/releases/download/v0.39.0/$asset"
+        fi
+
+        printf '%s  %s\n' "$sum" "$archive" | sha256sum --check --status
         mkdir -p "$bin"
         tar -xzf "$archive" -C "$bin" ./jj
         "$bin/jj" --version
