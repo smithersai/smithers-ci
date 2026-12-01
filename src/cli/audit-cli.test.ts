@@ -608,16 +608,28 @@ describe("Normal CLI Audit & Trust Provenance (real bin/smithers-ci.mjs entry po
     expect(parseRepositorySlug("ssh://git@github.com/smithersai/smithers-ci.git")).toBe("smithersai/smithers-ci")
     expect(parseRepositorySlug("git://github.com/smithersai/smithers-ci.git")).toBe("smithersai/smithers-ci")
 
-    const cfgDir = makeTempDir("smithers-ci-jj-color-")
+    const root = makeTempDir("smithers-ci-jj-color-repo-")
+    const jj = (...args: string[]) => {
+      const result = spawnSync("jj", args, { cwd: root, encoding: "utf8" })
+      expect(result.status, result.error?.message ?? result.stderr).toBe(0)
+      return result.stdout.trim()
+    }
+    jj("git", "init", "--colocate")
+    jj("git", "remote", "add", "origin", "https://github.com/smithersai/smithers-ci.git")
+    writeFileSync(join(root, "file.txt"), "hello\n", "utf8")
+    jj("--config", 'user.name="Color fixture"', "--config", 'user.email="test@example.org"', "commit", "-m", "fixture")
+
+    const cfgDir = makeTempDir("smithers-ci-jj-color-cfg-")
     const cfgPath = join(cfgDir, "config.toml")
     writeFileSync(cfgPath, '[ui]\ncolor = "always"\n', "utf8")
 
-    const identity = resolveCheckoutIdentity(REPO_ROOT, {
+    const identity = resolveCheckoutIdentity(root, {
       ...cleanCliEnv(),
       JJ_CONFIG: cfgPath
     })
     expect(identity.commitSource).toBe("jj")
     expect(identity.commitVerified).toBe(true)
+    expect(identity.dirty).toBe(false)
     expect(identity.commitSha).toMatch(/^[0-9a-f]{40}$/)
     expect(identity.repository).toBe("smithersai/smithers-ci")
   })
