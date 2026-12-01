@@ -1,0 +1,17 @@
+name: Set up the release workspace
+description: Install the pinned workspace toolchains and dependencies
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/setup-jj
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '26'
+    - uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: '1.4.1'
+    - name: Install the declared pnpm beside Node for confined commands
+      shell: bash
+      run: npm install --global --ignore-scripts "$(node -p "require('./package.json').packageManager")"
+    - shell: bash
+      run: pnpm install --frozen-lockfile

@@ -1,0 +1,233 @@
+name: Build packages
+
+on:
+  pull_request:
+    paths:
+      - 'package.json'
+      - 'packages/**'
+      - 'apps/bazel-site/**'
+      - 'patches/**'
+      - 'pnpm-*'
+      - '.github/workflows/build-packages.yml'
+      - '.github/actions/setup-build-*/**'
+      - '.github/actions/setup-jj/**'
+      - 'scripts/pack-candidates.mjs'
+      - 'scripts/release-registry.mjs'
+      - 'scripts/observe-gate*'
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Package to publish
+        required: true
+        type: choice
+        options:
+          - verify-only
+          - build
+          - targets
+          - build-cli
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-packages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  pack:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-build-tests
+      - uses: ./.github/actions/setup-build-toolchains
+      - name: Build and pack the libraries and both Linux recorders
+        env:
+          SMITHERS_NATIVE: required
+        run: |
+          set -euo pipefail
+          node scripts/pack-candidates.mjs "$RUNNER_TEMP/packages"
+          node --test scripts/observe-gate.test.mjs
+          node scripts/observe-gate.mjs "$RUNNER_TEMP/packages"
+      - name: Test an installed consumer of all four local tarballs
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/build-consumer"
+          cd "$RUNNER_TEMP/build-consumer"
+          echo '{"private":true}' > package.json
+          npm install --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP"/packages/*.tgz
+          node --input-type=module -e 'for (const name of ["build", "targets", "build-cli"]) await import("@smthrs/" + name)'
+          node -e 'for (const name of ["build", "targets", "build-cli"]) require("@smthrs/" + name)'
+          node_modules/.bin/smithers-build --help
+          for platform in linux-x64 linux-arm64; do
+            test -x "node_modules/@smthrs/build-cli/native/out/$platform/smthrs-observe"
+          done
+          file node_modules/@smthrs/build-cli/native/out/linux-x64/smthrs-observe | grep 'x86-64'
+          file node_modules/@smthrs/build-cli/native/out/linux-arm64/smthrs-observe | grep 'aarch64'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-packages
+          path: ${{ runner.temp }}/packages/
+          if-no-files-found: error
+
+  installed-replay:
+    needs: pack
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-build-tests
+      - name: Install the replay tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap strace
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+      - name: Check the runner can start a confined process
+        run: bwrap --unshare-user --ro-bind / / -- /bin/true
+      - uses: actions/download-artifact@v4
+        with:
+          name: build-packages
+          path: ${{ runner.temp }}/packages
+      - name: Exercise the packed CLI through npx and bunx
+        run: node packages/ci/test/package/tarball.e2e.mjs "$RUNNER_TEMP/packages"
+
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-build-tests
+      - uses: ./.github/actions/setup-build-toolchains
+      - &build-for-tests
+        name: Build the checkout used by the suites
+        id: build
+        env:
+          SMITHERS_NATIVE: required
+        run: |
+          pnpm --filter @smthrs/build build
+          pnpm --filter @smthrs/targets build
+          pnpm --filter @smthrs/build-cli build
+          pnpm run build:package
+      - name: Test Build
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: pnpm --fail-if-no-match --filter @smthrs/build exec vitest run
+      - name: Test Build infrastructure
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: pnpm --fail-if-no-match --filter @smthrs/build-infra exec vitest run
+      - name: Test Bazel site
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: pnpm --fail-if-no-match --filter @smithers-ci/bazel-site test
+
+  confined-suites:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: targets
+          - package: build-cli
+          - package: ci-program
+            part: cli
+          - package: ci-program
+            part: replay
+          - package: ci-program
+            part: native
+          - package: ci-program
+            part: rest
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-build-tests
+      - uses: ./.github/actions/setup-build-toolchains
+      - name: Check the runner can start a confined process
+        run: bwrap --unshare-user --ro-bind / / -- /bin/true
+      - *build-for-tests
+      - name: Test Targets
+        if: matrix.package == 'targets'
+        run: pnpm --fail-if-no-match --filter @smthrs/targets exec vitest run
+      - name: Select an OCI-capable builder for the Build CLI tests
+        if: matrix.package == 'build-cli'
+        run: docker buildx create --name smithers-build-test --driver docker-container --use --bootstrap
+      - name: Test Build CLI
+        if: matrix.package == 'build-cli'
+        id: build-cli-tests
+        run: >-
+          pnpm --fail-if-no-match --filter @smthrs/build-cli exec vitest run
+          --coverage.reporter=text --coverage.reporter=json
+          --coverage.reportsDirectory="$RUNNER_TEMP/build-cli-coverage"
+      - name: Save Build CLI coverage diagnostics
+        if: ${{ failure() && steps.build-cli-tests.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-cli-coverage
+          path: ${{ runner.temp }}/build-cli-coverage/coverage-final.json
+          if-no-files-found: warn
+      - name: Install PostgreSQL 17 for the cache service's real database
+        if: matrix.part == 'rest'
+        run: |
+          if ! apt-cache show postgresql-17 >/dev/null 2>&1; then
+            codename="$(. /etc/os-release && echo "${VERSION_CODENAME}")"
+            sudo apt-get install -y ca-certificates curl
+            curl --fail --silent --show-error --retry 5 --retry-delay 2 --retry-all-errors https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+              | sudo tee /usr/share/keyrings/postgresql-pgdg.asc >/dev/null
+            echo "deb [signed-by=/usr/share/keyrings/postgresql-pgdg.asc] https://apt.postgresql.org/pub/repos/apt ${codename}-pgdg main" \
+              | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+            sudo apt-get update
+          fi
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y postgresql-17
+          /usr/lib/postgresql/17/bin/postgres --version
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
+      - name: Test incremental CI
+        if: matrix.package == 'ci-program'
+        env:
+          PART: ${{ matrix.part }}
+          ZIG_GLOBAL_CACHE_DIR: ${{ runner.temp }}/ci-tools/zig
+          NODE_COMPILE_CACHE: ${{ runner.temp }}/ci-tools/node
+          VIBELANG_CACHE_DIR: ${{ runner.temp }}/ci-tools/vibelang
+          DPRINT_CACHE_DIR: ${{ runner.temp }}/ci-tools/dprint
+        run: |
+          cp -R packages/ci/test/fixtures/closure-zig/project "$RUNNER_TEMP/ci-zig-fixture"
+          (cd "$RUNNER_TEMP/ci-zig-fixture" && zig build --print-configuration > /dev/null)
+          node packages/ci/bin/smithers-ci.mjs --help > /dev/null
+          pnpm --filter @smthrs/ci-program exec smthrs --help > /dev/null
+          pnpm --filter @smthrs/ci-program exec dprint output-file-paths > /dev/null
+          pnpm --fail-if-no-match --filter @smthrs/ci-program exec vitest run --config "vitest.part-$PART.config.ts"
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.package != 'verify-only'
+    needs: [pack, verify, installed-replay, confined-suites]
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - uses: actions/download-artifact@v4
+        with:
+          name: build-packages
+          path: packages
+      - name: Publish the verified package
+        env:
+          PACKAGE: ${{ inputs.package }}
+        run: |
+          set -euo pipefail
+          for candidate in packages/*.tgz; do
+            name=$(tar -xOf "$candidate" package/package.json | node -pe 'JSON.parse(require("node:fs").readFileSync(0)).name')
+            if [[ "$name" == "@smthrs/$PACKAGE" ]]; then
+              npm publish "$candidate" --tag next --access public --provenance --ignore-scripts
+              exit 0
+            fi
+          done
+          exit 1

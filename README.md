@@ -15,11 +15,23 @@ Fast kernel-recorded incremental CI, Lighthouse backpressure audits, authenticat
         trusted/<sha>/ + Auto Release                          untrusted/<actor>/<sha>/
 ```
 
+## Packages
+
+- [Incremental CI commands and replay](packages/ci/README.md)
+- [Build runtime and cache](packages/smithers/build/README.md)
+- [Target declarations](packages/smithers/build/targets/README.md)
+- [Build CLI](packages/smithers/build/build-cli/README.md)
+- [Bazel site](apps/bazel-site/site/index.html)
+
+## Commands
+
+Run `smithers-ci inventory`, `smithers-ci replay`, or `smithers-ci apply` to inspect, measure, or change a repository’s build. Run `smithers-ci cloud inventory` and `smithers-ci cloud replay` for the Cloud workflow inventory and shared-cache report. `smithers-ci --help` and `smithers-ci cloud --help` list the options for each.
+
 ## Quickstart
 
 ```sh
 # Install dependencies and run strict checks
-bun install
+pnpm install --frozen-lockfile
 bun run fast-check
 
 # Run the 6-category Lighthouse backpressure audit
@@ -64,4 +76,4 @@ The Factory UI and the worker read `app/src/data/generatedSnapshot.ts`. That mod
 
 ## Check the npm package
 
-Run `bun install --frozen-lockfile` and `bun run check:package` to build and test the tarball in `dist/npm/`. The check installs it in a fresh project, verifies each public export and its declarations, and runs CLI help and inventory. It also runs the wiki, history and home checks in that project, which has none of those files, and runs the bin straight from the unpacked tarball. Add `--offline` to `node scripts/check-package.mjs` to install from the npm cache.
+Run `pnpm install --frozen-lockfile` and `bun run check:package` to build and test the tarball in `dist/npm/`. The check installs it in a fresh project, verifies each public export and its declarations, and runs CLI help and inventory. It also runs the wiki, history and home checks in that project, which has none of those files, and runs the bin straight from the unpacked tarball. Add `--offline` to `node scripts/check-package.mjs` to install from the npm cache.

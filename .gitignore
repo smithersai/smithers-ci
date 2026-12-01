@@ -17,3 +17,14 @@ app/public/llms.txt
 .alchemy/
 *.log
 .DS_Store
+
+*.tsbuildinfo
+*.d.vibe.ts
+*.d.vibex.ts
+.vibelang-sidecar-*.owner
+/packages/**/*.d.ts
+!/packages/repo-targets/src/vibelang-eslint.d.ts
+!/packages/smithers/build/build-cli/src/effect-resolution.d.ts
+!/packages/smithers/build/build-cli/src/internal/js-extension-siblings.d.ts
+!/packages/smithers/build/build-cli/test/fixtures/force-spec/smithers.d.ts
+!/packages/smithers/build/build-cli/test/fixtures/viem-node-spec/smithers.d.ts

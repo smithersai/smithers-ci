@@ -1,0 +1,14 @@
+{
+  "name": "@smithers-ci/bazel-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test links.test.mjs deployment.test.mjs"
+  },
+  "dependencies": {
+    "alchemy": "2.0.0-beta.85",
+    "@alchemy.run/cloudflare": "2.0.0-beta.85",
+    "@smthrs/targets": "workspace:*",
+    "effect": "4.1.1"
+  }
+}
