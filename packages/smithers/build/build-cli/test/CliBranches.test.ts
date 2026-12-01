@@ -92,6 +92,17 @@ const terminal = (isTTY: boolean): Reporter.Terminal & { readonly text: () => st
   }
 }
 
+const colorTerminalEnvironment = {
+  TERM: "xterm-256color",
+  NO_COLOR: undefined,
+  FORCE_COLOR: "1",
+  CI: undefined,
+  CONTINUOUS_INTEGRATION: undefined,
+  BUILD_NUMBER: undefined,
+  GITHUB_ACTIONS: undefined,
+  TF_BUILD: undefined
+}
+
 interface Served {
   readonly exitCode: number
   readonly recorded: number | undefined
@@ -1237,20 +1248,10 @@ export const Package = S.Package({ owners: { owners: ["child-owner"], upstream: 
 
   it("prints human tables without color codes under --ui plain even when color is forced", async () => {
     const root = await packageFixture()
-    const colored = {
-      TERM: "xterm-256color",
-      NO_COLOR: undefined,
-      FORCE_COLOR: "1",
-      CI: undefined,
-      CONTINUOUS_INTEGRATION: undefined,
-      BUILD_NUMBER: undefined,
-      GITHUB_ACTIONS: undefined,
-      TF_BUILD: undefined
-    }
     const render = (ui: string) =>
       serve(root, ["targets", "//...", "--audience", "human", "--ui", ui], true, (config) => ({
         ...config,
-        environment: { ...config.environment, ...colored }
+        environment: { ...config.environment, ...colorTerminalEnvironment }
       }))
     const tty = await render("tty")
     const plain = await render("plain")
@@ -1583,9 +1584,10 @@ export const Package = S.Package({ targets: { speed: S.NodeBench({ entry, srcs: 
     pretendTTY(true)
     const human = await serve(root, [...command, "--audience", "human", "--ui", "stream"], true, (config) => ({
       ...config,
-      environment: { ...config.environment, TERM: "xterm-256color", NO_COLOR: undefined, FORCE_COLOR: "1" }
+      environment: { ...config.environment, ...colorTerminalEnvironment }
     }))
     expect(human.recorded, human.stderr).toBe(1)
+    expect(human.stderr).toMatch(/\u001b\[[0-9;]+mTARGET/)
     expect(human.stderr).toContain("2 benchmarks regressed by more than 10%")
     const embedded = await serve(root, [...command, "--audience", "human", "--ui", "plain"], true, (config) => ({
       ...config,
