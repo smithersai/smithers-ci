@@ -599,4 +599,27 @@ describe("Normal CLI Audit & Trust Provenance (real bin/smithers-ci.mjs entry po
     if (!mismatchRes.ok) expect(mismatchRes.code).toBe("identity_mismatch")
   })
 
+  it("rejects non-network remote URLs like file:// and parses jj identity even when ui.color=always", () => {
+    expect(parseRepositorySlug("file:///Users/alice/smithers-ci")).toBeNull()
+    expect(parseRepositorySlug("data:text/plain,owner/repo")).toBeNull()
+    expect(parseRepositorySlug("https://user:secret@github.com/smithersai/smithers-ci.git")).toBe(
+      "smithersai/smithers-ci"
+    )
+    expect(parseRepositorySlug("ssh://git@github.com/smithersai/smithers-ci.git")).toBe("smithersai/smithers-ci")
+    expect(parseRepositorySlug("git://github.com/smithersai/smithers-ci.git")).toBe("smithersai/smithers-ci")
+
+    const cfgDir = makeTempDir("smithers-ci-jj-color-")
+    const cfgPath = join(cfgDir, "config.toml")
+    writeFileSync(cfgPath, '[ui]\ncolor = "always"\n', "utf8")
+
+    const identity = resolveCheckoutIdentity(REPO_ROOT, {
+      ...cleanCliEnv(),
+      JJ_CONFIG: cfgPath
+    })
+    expect(identity.commitSource).toBe("jj")
+    expect(identity.commitVerified).toBe(true)
+    expect(identity.commitSha).toMatch(/^[0-9a-f]{40}$/)
+    expect(identity.repository).toBe("smithersai/smithers-ci")
+  })
+
 })

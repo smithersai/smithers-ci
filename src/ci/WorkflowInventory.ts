@@ -9,6 +9,7 @@ export interface WorkflowJobSummary {
   readonly usesCacheWriteSecret: boolean
   readonly usesDeploySecret: boolean
   readonly usesNpmSecret: boolean
+  readonly usesControlSecret: boolean
   readonly hasPersistCredentialsFalse: boolean
   readonly splitCandidates: ReadonlyArray<string>
 }
@@ -34,6 +35,7 @@ export interface RepositoryWorkflowInventory {
 const WRITE_SECRET_RE = /secrets\.SMITHERS_CACHE_WRITE_TOKEN/
 const DEPLOY_SECRET_RE = /secrets\.CLOUDFLARE_API_TOKEN/
 const NPM_SECRET_RE = /secrets\.NPM_TOKEN/
+const CONTROL_SECRET_RE = /secrets\.SMITHERS_CONTROL_SECRET/
 
 /**
  * Lightweight, zero-dependency GitHub Actions workflow inventory and trust-boundary
@@ -114,6 +116,7 @@ export function inventoryGithubWorkflows(repoRoot: string): RepositoryWorkflowIn
       const usesCacheWriteSecret = WRITE_SECRET_RE.test(block)
       const usesDeploySecret = DEPLOY_SECRET_RE.test(block)
       const usesNpmSecret = NPM_SECRET_RE.test(block)
+      const usesControlSecret = CONTROL_SECRET_RE.test(block)
       const hasPersistCredentialsFalse = /persist-credentials:\s*false/.test(block)
 
       const splitCandidates: string[] = []
@@ -129,6 +132,7 @@ export function inventoryGithubWorkflows(repoRoot: string): RepositoryWorkflowIn
         usesCacheWriteSecret,
         usesDeploySecret,
         usesNpmSecret,
+        usesControlSecret,
         hasPersistCredentialsFalse,
         splitCandidates
       })
@@ -173,6 +177,9 @@ export function inventoryGithubWorkflows(repoRoot: string): RepositoryWorkflowIn
       }
       if (handlesUntrustedPrs && job.usesNpmSecret) {
         securityFindings.push(`${file}:${job.id} exposes NPM_TOKEN to untrusted pull_request`)
+      }
+      if (handlesUntrustedPrs && job.usesControlSecret) {
+        securityFindings.push(`${file}:${job.id} exposes SMITHERS_CONTROL_SECRET to untrusted pull_request`)
       }
     }
 

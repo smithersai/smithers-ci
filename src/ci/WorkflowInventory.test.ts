@@ -31,15 +31,17 @@ describe("WorkflowInventory", () => {
         "      - run: echo hi",
         "        env:",
         "          SMITHERS_CACHE_WRITE_TOKEN: ${{ secrets.SMITHERS_CACHE_WRITE_TOKEN }}",
-        "          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}"
+        "          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}",
+        "          SMITHERS_CONTROL_SECRET: ${{ secrets.SMITHERS_CONTROL_SECRET }}"
       ].join("\n")
     )
 
     const inv = inventoryGithubWorkflows(dir)
     expect(inv.untrustedSafe).toBe(false)
-    expect(inv.totalSecurityFindings).toBeGreaterThanOrEqual(3)
+    expect(inv.totalSecurityFindings).toBeGreaterThanOrEqual(4)
     expect(inv.workflows[0]?.securityFindings.some((f) => f.includes("SMITHERS_CACHE_WRITE_TOKEN"))).toBe(true)
     expect(inv.workflows[0]?.securityFindings.some((f) => f.includes("CLOUDFLARE_API_TOKEN"))).toBe(true)
+    expect(inv.workflows[0]?.securityFindings.some((f) => f.includes("SMITHERS_CONTROL_SECRET"))).toBe(true)
     expect(inv.workflows[0]?.securityFindings.some((f) => f.includes("persist-credentials: false"))).toBe(true)
   })
 })
