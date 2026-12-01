@@ -310,6 +310,8 @@ describe("scanner", () => {
   it("finds an unscoped name only in quotes, after node_modules/, or in a manifest", () => {
     expect(scan(`const web = 1; import x from "web"; from 'web/sub'`, false).names).toEqual(["web"])
     expect(scan(`const web = 1 // web and web/sub are words here`, false).names).toEqual([])
+    expect(scan("web/sub", false).names).toEqual([])
+    expect(scan("web/sub", true).names).toEqual(["web"])
     expect(scan(`cat node_modules/web/package.json ../node_modules/api.v2`, false).names).toEqual(["api.v2", "web"])
     expect(scan(`{"scripts":{"build":"pnpm --filter web build && cd web/x"}}`, true).names).toEqual(["web"])
     expect(scan(`"webpack" 'my-web' "web.config"`, false).names).toEqual([])
