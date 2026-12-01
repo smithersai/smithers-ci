@@ -120,7 +120,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [targets, build-cli, ci-program]
+        include:
+          - package: targets
+          - package: build-cli
+          - package: ci-program
+            part: cli
+          - package: ci-program
+            part: replay
+          - package: ci-program
+            part: native
+          - package: ci-program
+            part: rest
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -143,6 +153,7 @@ jobs:
       - name: Test incremental CI
         if: matrix.package == 'ci-program'
         env:
+          PART: ${{ matrix.part }}
           ZIG_GLOBAL_CACHE_DIR: ${{ runner.temp }}/ci-tools/zig
           NODE_COMPILE_CACHE: ${{ runner.temp }}/ci-tools/node
           VIBELANG_CACHE_DIR: ${{ runner.temp }}/ci-tools/vibelang
@@ -153,7 +164,7 @@ jobs:
           node packages/ci/bin/smithers-ci.mjs --help > /dev/null
           pnpm --filter @smthrs/ci-program exec smthrs --help > /dev/null
           pnpm --filter @smthrs/ci-program exec dprint output-file-paths > /dev/null
-          pnpm --fail-if-no-match --filter @smthrs/ci-program exec vitest run
+          pnpm --fail-if-no-match --filter @smthrs/ci-program exec vitest run --config "vitest.part-$PART.config.ts"
 
   publish:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.package != 'verify-only'
