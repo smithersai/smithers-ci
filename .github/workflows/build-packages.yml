@@ -134,6 +134,9 @@ jobs:
       - name: Test Targets
         if: matrix.package == 'targets'
         run: pnpm --fail-if-no-match --filter @smthrs/targets exec vitest run
+      - name: Select an OCI-capable builder for the Build CLI tests
+        if: matrix.package == 'build-cli'
+        run: docker buildx create --name smithers-build-test --driver docker-container --use --bootstrap
       - name: Test Build CLI
         if: matrix.package == 'build-cli'
         run: pnpm --fail-if-no-match --filter @smthrs/build-cli exec vitest run
