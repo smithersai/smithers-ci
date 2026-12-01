@@ -150,6 +150,20 @@ jobs:
       - name: Test Build CLI
         if: matrix.package == 'build-cli'
         run: pnpm --fail-if-no-match --filter @smthrs/build-cli exec vitest run
+      - name: Install PostgreSQL 17 for the cache service's real database
+        if: matrix.part == 'rest'
+        run: |
+          if ! apt-cache show postgresql-17 >/dev/null 2>&1; then
+            sudo apt-get install -y ca-certificates curl
+            curl --fail --silent --show-error https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+              | sudo tee /usr/share/keyrings/postgresql-pgdg.asc >/dev/null
+            echo 'deb [signed-by=/usr/share/keyrings/postgresql-pgdg.asc] https://apt.postgresql.org/pub/repos/apt jammy-pgdg main' \
+              | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+            sudo apt-get update
+          fi
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y postgresql-17
+          /usr/lib/postgresql/17/bin/postgres --version
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
       - name: Test incremental CI
         if: matrix.package == 'ci-program'
         env:
