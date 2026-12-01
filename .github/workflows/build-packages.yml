@@ -69,7 +69,7 @@ jobs:
 
   installed-replay:
     needs: pack
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
@@ -79,6 +79,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y bubblewrap strace
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
       - name: Check the runner can start a confined process
         run: bwrap --unshare-user --ro-bind / / -- /bin/true
       - uses: actions/download-artifact@v4
@@ -131,7 +134,7 @@ jobs:
             part: native
           - package: ci-program
             part: rest
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
@@ -154,10 +157,11 @@ jobs:
         if: matrix.part == 'rest'
         run: |
           if ! apt-cache show postgresql-17 >/dev/null 2>&1; then
+            codename="$(. /etc/os-release && echo "${VERSION_CODENAME}")"
             sudo apt-get install -y ca-certificates curl
-            curl --fail --silent --show-error https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+            curl --fail --silent --show-error --retry 5 --retry-delay 2 --retry-all-errors https://www.postgresql.org/media/keys/ACCC4CF8.asc \
               | sudo tee /usr/share/keyrings/postgresql-pgdg.asc >/dev/null
-            echo 'deb [signed-by=/usr/share/keyrings/postgresql-pgdg.asc] https://apt.postgresql.org/pub/repos/apt jammy-pgdg main' \
+            echo "deb [signed-by=/usr/share/keyrings/postgresql-pgdg.asc] https://apt.postgresql.org/pub/repos/apt ${codename}-pgdg main" \
               | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
             sudo apt-get update
           fi
