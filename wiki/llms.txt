@@ -4,6 +4,7 @@
 
 ## Wiki & Architecture
 
+- [10x+ CI Acceleration Skills, Workflows, and Review Gates](https://ci.smithers.sh/wiki/ci-acceleration-and-review-gates): How smithers-ci init adds a coordinated suite of skills and workflows to any repository to target 10x+ CI speedups and eliminate recurring code review issues.
 - [Formal Verification and Fuzz Assurance](https://ci.smithers.sh/wiki/formal-verification): Lean 4 formal specifications, differential fuzzing, and adversarial security test suites backing Smithers CI.
 - [Incremental Replay Pipeline](https://ci.smithers.sh/wiki/incremental-replay): Four-stage pipeline that inventories existing GitHub Actions, splits workspace steps, generates Smithers targets, and verifies zero-mismatch replay.
 - [Smithers CI Architecture Overview](https://ci.smithers.sh/wiki/index): How Smithers CI turns existing CI into kernel-recorded incremental targets with shared cloud caching, Lighthouse backpressure audits, and public Cloud MCP.

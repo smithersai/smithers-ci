@@ -53,6 +53,10 @@
       "types": "./dist/src/factory/FactoryState.d.ts",
       "default": "./dist/src/factory/FactoryState.js"
     },
+    "./init": {
+      "types": "./dist/src/init/InitEngine.d.ts",
+      "default": "./dist/src/init/InitEngine.js"
+    },
     "./mcp": {
       "types": "./dist/src/mcp/McpServer.d.ts",
       "default": "./dist/src/mcp/McpServer.js"
@@ -63,6 +67,8 @@
     "dist/src/",
     "dist/ui/",
     "src/**/*.ts",
+    "skills/**/*.md",
+    ".smithers/flows/**/*.mdx",
     "wiki/**/*.md",
     "history/**/*.json",
     ".smithers/home.json",
@@ -83,6 +89,8 @@
     "replay": "node --experimental-strip-types bin/smithers-ci.mjs replay",
     "replay:untrusted": "node --experimental-strip-types bin/smithers-ci.mjs replay --trust untrusted:community",
     "inventory": "node --experimental-strip-types bin/smithers-ci.mjs inventory",
+    "init": "node --experimental-strip-types bin/smithers-ci.mjs init",
+    "init:check": "node --experimental-strip-types bin/smithers-ci.mjs init --check",
     "wiki:check": "node --experimental-strip-types bin/smithers-ci.mjs wiki check",
     "home:check": "node --experimental-strip-types bin/smithers-ci.mjs home check",
     "history:verify": "node --experimental-strip-types bin/smithers-ci.mjs history verify",
@@ -90,7 +98,7 @@
     "mcp:serve": "node --experimental-strip-types bin/smithers-ci.mjs mcp serve",
     "dev:ui": "bun run snapshot:generate && vite --config app/vite.config.ts",
     "build:ui": "bun run snapshot:generate && vite build --config app/vite.config.ts",
-    "medium-check": "bun run fast-check && bun run wiki:check && bun run home:check && bun run history:verify && bun run audit",
+    "medium-check": "bun run fast-check && bun run init:check && bun run wiki:check && bun run home:check && bun run history:verify && bun run audit",
     "full-check": "bun run medium-check && bun run build:ui && bun run check:package",
     "build:package": "tsc -p tsconfig.package.json && node scripts/mark-bin-executable.mjs",
     "prepack": "npm run build:package",

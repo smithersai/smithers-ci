@@ -18,9 +18,18 @@ Fast kernel-recorded incremental CI, Lighthouse backpressure audits, authenticat
 ## Quickstart
 
 ```sh
+# Initialize 10x+ CI acceleration skills, workflows, and review-gate plan in any repo
+bunx smithers-ci init
+
+# Preview the 10x+ brief and code review issues eliminated without writing files
+bunx smithers-ci init --print
+
 # Install dependencies and run strict checks
 bun install
 bun run fast-check
+
+# Verify initialized skills, workflows, and acceleration plan
+bun run init:check
 
 # Run the 6-category Lighthouse backpressure audit
 bun run audit
@@ -46,16 +55,18 @@ The Factory UI and the worker read `app/src/data/generatedSnapshot.ts`. That mod
 
 ## Core Architecture
 
+- **10x+ CI Initialization, Skills & Workflows (`src/init/InitEngine.ts` + `skills/`):** `bunx smithers-ci init` inspects any repository statically, installs the `smithers-ci-10x` and `smithers-ci-review-gates` skills alongside `.smithers/flows/ci-accelerate`, `ci-review-gates`, and `ci-verify`, targets **10x or better** CI speedup under a strict User Happiness Contract, and points directly to recurring code review issues that will no longer happen.
 - **Shared Smithers Cloud Object Store (`src/store/ObjectStore.ts`):** Content-addressed `/ac` and `/cas` remote cache (`https://build.smithers.sh`) plus R2 artifact storage (`http://artifacts.smithers.internal`). Every read verifies SHA-256 integrity.
 - **Three-Tier Execution Trust (`src/trust/ExecutionTrust.ts`):** Accepts gate-clearing results and shared cache writes only from verified maintainers (`roninjin10`) or attested Smithers sandboxes (`cfbox-*`, `gate-*`, `nyc-01-*`, `nyc-02-*`). Community contributors are actively encouraged to run untrusted checks locally and on PRs with full warm-cache reads, while structurally prevented from poisoning the cache or skipping gates.
 - **Lighthouse Backpressure Audit (`src/audit/AuditEngine.ts` + `LighthouseHtml.ts`):** Grades every run from 0 to 100 across six weighted categories (Correctness, Cache & Speed, Security & Trust, Formal & Fuzz Assurance, Wiki & Docs Freshness, and Release & Cloud Readiness) with animated SVG gauges, timing waterfalls, and root-input tracing.
-- **Authenticated Cloud MCP & One-Time Sandbox Auth (`src/auth/OneTimeToken.ts` + `src/mcp/McpServer.ts`):** Exposes 20 Streamable HTTP MCP tools for artifacts, TODOs, issues, PRs, stacked changesets, wiki, and mythical history. Mints single-use `smo_` tokens stored strictly as SHA-256 digests with PKCE S256 and hard person-only boundaries.
+- **Authenticated Cloud MCP & One-Time Sandbox Auth (`src/auth/OneTimeToken.ts` + `src/mcp/McpServer.ts`):** Exposes 21 Streamable HTTP MCP tools for 10x CI init planning, artifacts, TODOs, issues, PRs, stacked changesets, wiki, and mythical history. Mints single-use `smo_` tokens stored strictly as SHA-256 digests with PKCE S256 and hard person-only boundaries.
 - **Personalized Coding Factory UI (`app/` + `.smithers/home.json`):** Tailored as a product manager for Maintainers, Contributors (anyone with at least 1 contribution), and Viewers.
-- **Obsidian Wiki & Mythical History (`wiki/` + `history/`):** Nine visual-first wiki pages with verified backlinks plus a deterministic linear Mythical History folding real commits.
+- **Obsidian Wiki & Mythical History (`wiki/` + `history/`):** Ten visual-first wiki pages with verified backlinks plus a deterministic linear Mythical History folding real commits.
 
 ## Documentation
 
 - [Architecture Wiki](wiki/index.md)
+- [10x+ CI Acceleration Skills, Workflows, and Review Gates](wiki/ci-acceleration-and-review-gates.md)
 - [Execution Trust & Isolation](wiki/trust-and-isolation.md)
 - [Lighthouse Backpressure Audit](wiki/lighthouse-backpressure.md)
 - [Cloud MCP & One-Time Auth](wiki/mcp-and-one-time-auth.md)

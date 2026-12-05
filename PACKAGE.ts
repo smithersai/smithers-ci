@@ -34,10 +34,23 @@ export const Package = {
       command: "bun run history:verify",
       inputs: ["history/mythical-history.json", "src/history/MythicalHistory.ts"]
     },
+    initCheck: {
+      kind: "check",
+      command: "bun run init:check",
+      inputs: [
+        "src/init/**/*.ts",
+        ".agents/skills/**/*.md",
+        ".smithers/flows/**/*.mdx",
+        ".smithers/ci-acceleration.json",
+        ".github/workflows/*.yml",
+        "package.json",
+        "tsconfig.json"
+      ]
+    },
     audit: {
       kind: "audit",
       command: "bun run audit",
-      deps: ["typecheck", "test", "wikiCheck", "homeCheck", "historyVerify"],
+      deps: ["typecheck", "test", "initCheck", "wikiCheck", "homeCheck", "historyVerify"],
       outputs: [".smithers/reports/lighthouse-audit.json", ".smithers/reports/lighthouse-audit.html"]
     },
     buildUi: {
@@ -49,7 +62,7 @@ export const Package = {
     },
     ci: {
       kind: "group",
-      deps: ["typecheck", "test", "wikiCheck", "homeCheck", "historyVerify", "audit", "buildUi"]
+      deps: ["typecheck", "test", "initCheck", "wikiCheck", "homeCheck", "historyVerify", "audit", "buildUi"]
     }
   }
 } as const

@@ -80,6 +80,24 @@ export const factory = {
       path: ".smithers/flows/untrusted-replay/flow.mdx",
       featured: true,
       summary: "Run community replay benchmarks inside an isolated Cloudflare Sandbox with read-only cache access."
+    },
+    {
+      id: "ci-accelerate",
+      path: ".smithers/flows/ci-accelerate/flow.mdx",
+      featured: true,
+      summary: "Drive a 10x or better CI acceleration campaign while preserving 0 mismatches and strict user-happiness guardrails."
+    },
+    {
+      id: "ci-review-gates",
+      path: ".smithers/flows/ci-review-gates/flow.mdx",
+      featured: true,
+      summary: "Convert recurring human code review catches into fast cached CI gates and report the exact review issues eliminated."
+    },
+    {
+      id: "ci-verify",
+      path: ".smithers/flows/ci-verify/flow.mdx",
+      featured: true,
+      summary: "Verify initialized skills and workflows, untrusted PR security boundaries, 0-mismatch replay, and Lighthouse backpressure scores."
     }
   ]
 } as const

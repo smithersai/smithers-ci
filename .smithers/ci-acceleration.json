@@ -1,0 +1,272 @@
+{
+  "schemaVersion": "1.0.0",
+  "generatedBy": "smithers-ci init",
+  "targetSpeedupFactor": 10,
+  "ambitionPolicy": "Aim for 10x or better wall-time speedup on developer changes (and dramatic cold-run wins) without breaking tests, weakening checks, or upsetting maintainers.",
+  "userHappinessGuardrails": [
+    "Never delete, skip (.skip / xit / #[ignore]), weaken, or hide tests to manufacture speedups; preserve exact test-count and test-name parity.",
+    "Never loosen strict TypeScript settings, linter rules, security checks, or coverage thresholds.",
+    "Never report speedups over failed, partial, or stale-cached runs; require 0 mismatches against baseline execution.",
+    "Never silently break public APIs, exports, CLI flags, or runtime behavior when splitting packages or cutting import cycles.",
+    "Deliver restructurings as a clean, linear stack of small single-concern commits where every commit builds and passes tests.",
+    "Keep standard local commands (bun test, pnpm test, npm test, cargo test, zig build test, just ci) fast, offline-capable, and ergonomic.",
+    "Never expose write, deploy, publish, or control secrets to untrusted pull requests; always enforce persist-credentials: false.",
+    "Propose instead of acting unilaterally when an optimization changes what CI checks (outlier stress-test tiers, major toolchain swaps, predictive skip mode, paid runners, or branch protection changes)."
+  ],
+  "profile": {
+    "ecosystems": [
+      "javascript",
+      "typescript"
+    ],
+    "packageManagers": [
+      "bun"
+    ],
+    "ciSystems": [
+      "github-actions",
+      "smithers"
+    ],
+    "testRunners": [
+      "vitest"
+    ],
+    "lockfiles": [
+      "bun.lock"
+    ],
+    "hasLockfile": true,
+    "isMonorepo": false,
+    "workspaceIndicators": [],
+    "workflows": [
+      {
+        "file": "smithers-mirror-release.yml",
+        "name": "Smithers Mirror -> Trusted Audit, Docs Publish & Release",
+        "triggers": [
+          "push",
+          "workflow_dispatch"
+        ],
+        "handlesUntrustedPrs": false,
+        "jobsCount": 3,
+        "stepsCount": 16,
+        "hasConcurrencyCancel": false,
+        "splitCandidates": [
+          "fast-check + medium-check + build:ui"
+        ],
+        "securityFindings": []
+      },
+      {
+        "file": "untrusted-pr-check.yml",
+        "name": "Community PR Untrusted Preview (Read-Only Cache)",
+        "triggers": [
+          "pull_request"
+        ],
+        "handlesUntrustedPrs": true,
+        "jobsCount": 1,
+        "stepsCount": 7,
+        "hasConcurrencyCancel": true,
+        "splitCandidates": [],
+        "securityFindings": []
+      }
+    ],
+    "totalWorkflowJobs": 4,
+    "totalWorkflowSteps": 23,
+    "totalSecurityFindings": 0,
+    "workflowsMissingConcurrency": [],
+    "tsconfigStrict": true,
+    "tsconfigNoUncheckedIndexedAccess": true,
+    "hasSmithersWorkspace": true,
+    "hasPackageTargets": true,
+    "hasWiki": true,
+    "hasHomeManifest": true
+  },
+  "speedupLevers": [
+    {
+      "id": "kernel-recorded-caching",
+      "layer": 1,
+      "title": "Kernel-recorded incremental caching and cache-buster elimination",
+      "expectedImpact": "3x to 50x on docs, config, and unchanged-package commits",
+      "approvalMode": "automatic_safe",
+      "appliesBecause": "Smithers workspace is present; verify every target caches cleanly with 0 stale-pass holes and zero env/timestamp cache busters.",
+      "actions": [
+        "Declare explicit per-target inputs and shared /ac + /cas remote cache with read-only untrusted PR hits.",
+        "Keep installs strictly frozen against committed lockfile (bun.lock) so dependency trees cache deterministically.",
+        "Eliminate hidden cache busters (.git/HEAD reads, GITHUB_RUN_ID env taint, telemetry writes, in-place node_modules mutations)."
+      ],
+      "userSafetyGuardrail": "Verify 0 mismatches against clean baseline replay across historical commits before keeping any cached target."
+    },
+    {
+      "id": "graph-monolith-and-cycle-demolition",
+      "layer": 2,
+      "title": "Split monolithic steps into granular targets and eliminate import cycles",
+      "expectedImpact": "3x to 15x on single-package and leaf-file edits",
+      "approvalMode": "automatic_safe",
+      "appliesBecause": "Detected coarse workflow split candidates (fast-check + medium-check + build:ui) that re-execute broad suites on narrow edits.",
+      "actions": [
+        "Stratify fast-check (seconds), medium-check (< 60s), and full-check (merge/release) targets in PACKAGE.ts.",
+        "Map the folder/package import graph and enforce an automated import-cycle check with a shrinking allowlist down to 0 cycles.",
+        "Extract leaf/types/test-kit packages to cut upward imports while keeping public re-exports intact."
+      ],
+      "userSafetyGuardrail": "Preserve 100% of public exports and deliver graph refactors as a stack of small, buildable commits."
+    },
+    {
+      "id": "parallel-lpt-test-sharding",
+      "layer": 3,
+      "title": "Maximize parallelism and duration-weighted LPT test sharding",
+      "expectedImpact": "2x to 8x reduction in cold and core-edit critical-path wall time",
+      "approvalMode": "automatic_safe",
+      "appliesBecause": "Detected test runners (vitest) that can run concurrently across cores and duration-balanced CI shards.",
+      "actions": [
+        "Run typecheck, lint, docs/wiki verification, security audits, and unit suites concurrently instead of serially.",
+        "Collect per-test durations and balance shards with Longest Processing Time (LPT) bin-packing so no shard trails the pack.",
+        "Stop duplicating dependency installation and compilation across jobs in the same workflow."
+      ],
+      "userSafetyGuardrail": "Verify exact test-count and test-name union across shards matches the unsharded baseline."
+    },
+    {
+      "id": "slow-test-and-setup-surgery",
+      "layer": 4,
+      "title": "Profile and accelerate the slowest 2% of tests and setup hooks",
+      "expectedImpact": "2x to 10x reduction in critical-path test execution time",
+      "approvalMode": "automatic_safe",
+      "appliesBecause": "Reaching 10x+ requires shrinking the longest irreducible test unit, not just caching around it.",
+      "actions": [
+        "Rank the top 20 slowest tests and top 10 slowest beforeAll/fixture hooks.",
+        "Replace fixed sleep() / setTimeout() waits with deterministic event hooks, tight polling, or fake timers.",
+        "Share immutable read-only fixtures and template DBs/schemas instead of cold-booting per test."
+      ],
+      "userSafetyGuardrail": "Keep every behavioral assertion and real boundary test intact; never weaken coverage or mock away the contract under test."
+    },
+    {
+      "id": "toolchain-and-cache-economics",
+      "layer": 5,
+      "title": "Language-native incremental toolchains and local-vs-remote cache economics",
+      "expectedImpact": "1.5x to 5x faster cold compiles and zero slow remote-download regressions",
+      "approvalMode": "automatic_safe",
+      "appliesBecause": "Tailored incremental strategy for detected stack: javascript, typescript.",
+      "actions": [
+        "Enable incremental TypeScript builds/project references and warm Vitest/Vite module caches.",
+        "Measure local rebuild time vs remote cache download time per target; skip remote upload/download where local rebuild is faster."
+      ],
+      "userSafetyGuardrail": "Keep existing developer commands working identically; propose major compiler/linter swaps for explicit user sign-off first."
+    },
+    {
+      "id": "propose-first-frontier-unlocks",
+      "layer": 7,
+      "title": "Propose-first frontier unlocks if physical floor blocks 10x+",
+      "expectedImpact": "Unlocks remaining 2x to 5x when heavy stress/e2e suites dominate the floor",
+      "approvalMode": "propose_first",
+      "appliesBecause": "Provides an honest, user-approved path whenever irreducible stress/e2e suites sit above the 10x target wall time.",
+      "actions": [
+        "Present measured timings for 60s+ outlier stress/soak/e2e tests and propose moving them to an opt-in or merge-queue/nightly tier.",
+        "Present measured before/after benchmarks before proposing major runner/linter swaps or opt-in predictive fast mode (--mode fast)."
+      ],
+      "userSafetyGuardrail": "Never change what checks run on PRs or swap major toolchains without explicit user approval."
+    }
+  ],
+  "reviewIssuesEliminated": [
+    {
+      "id": "untrusted-pr-secret-and-token-leaks",
+      "category": "security",
+      "reviewIssueEliminated": "Reviewers repeatedly flagging missing `persist-credentials: false` or write/deploy/publish secrets exposed to untrusted pull requests.",
+      "gateMechanism": "`smithers-ci inventory` static workflow trust-boundary audit + `.smithers/flows/ci-verify/flow.mdx`.",
+      "statusInRepo": "enforced_by_init",
+      "evidence": [
+        "Verified 2 GitHub workflow(s) (4 jobs) with 0 untrusted secret or persist-credentials findings."
+      ],
+      "estimatedCachedCost": "< 50ms",
+      "falsePositiveGuard": "Pure deterministic static parse of workflow triggers, secret references, and checkout flags with exact file:job diagnostics."
+    },
+    {
+      "id": "wasted-superseded-pr-ci-runs",
+      "category": "ci-reliability",
+      "reviewIssueEliminated": "Reviewers asking why rapid PR pushes clog runner queues or wait on stale workflow runs from outdated commits.",
+      "gateMechanism": "`smithers-ci init` workflow concurrency audit + `ci-accelerate` PR cancellation check.",
+      "statusInRepo": "enforced_by_init",
+      "evidence": [
+        "All pull request workflows either configure concurrency cancellation or have no untrusted PR triggers."
+      ],
+      "estimatedCachedCost": "< 20ms",
+      "falsePositiveGuard": "Applies only to pull request workflows; never flags main-branch deploy or release workflows."
+    },
+    {
+      "id": "stale-cache-and-undeclared-input-bugs",
+      "category": "correctness",
+      "reviewIssueEliminated": "Reviewers catching CI false-greens caused by stale cache keys, missing lockfiles, or steps silently reading undeclared files.",
+      "gateMechanism": "Kernel-recorded `smthrs-observe` input tracking + `smithers-ci replay` 0-mismatch verification + frozen lockfile check.",
+      "statusInRepo": "enforced_by_init",
+      "evidence": [
+        "Committed lockfile(s) detected: bun.lock."
+      ],
+      "estimatedCachedCost": "0ms on cache hit",
+      "falsePositiveGuard": "Fail-closed parity check compares cached verdicts directly against clean baseline execution."
+    },
+    {
+      "id": "type-safety-and-unchecked-index-regressions",
+      "category": "correctness",
+      "reviewIssueEliminated": "Reviewers catching unsafe `undefined` array/map lookups, implicit `any`, or strict TypeScript regressions late in PR review.",
+      "gateMechanism": "Cached incremental strict typecheck (`tsc --noEmit` with `strict: true` and `noUncheckedIndexedAccess: true`) in fast-check.",
+      "statusInRepo": "enforced_by_init",
+      "evidence": [
+        "tsconfig.json strict=true, noUncheckedIndexedAccess=true."
+      ],
+      "estimatedCachedCost": "< 2s (0ms on unaffected packages)",
+      "falsePositiveGuard": "Enforced by the repository's own compiler configuration with exact file and line diagnostics."
+    },
+    {
+      "id": "circular-dependencies-and-monolith-drift",
+      "category": "architecture",
+      "reviewIssueEliminated": "Reviewers catching accidental circular imports, cross-layer dependency leaks, or edits that force unrelated packages to rebuild and retest.",
+      "gateMechanism": "Automated import-cycle & explicit target-input gate (`smithers-ci-10x` Layer 2 + `smithers-ci-review-gates`).",
+      "statusInRepo": "enforced_by_init",
+      "evidence": [
+        "PACKAGE.ts declares granular targets with explicit input globs."
+      ],
+      "estimatedCachedCost": "< 300ms",
+      "falsePositiveGuard": "Deterministic import-graph check with explicit allowlist burn-down so existing code passes on day one and only new cycles fail."
+    },
+    {
+      "id": "skipped-tests-flaky-sleeps-and-coverage-drops",
+      "category": "tests",
+      "reviewIssueEliminated": "Reviewers catching left-over `.skip` / `.only` tests, flaky wall-clock `setTimeout` / `sleep` waits, or silently lowered test coverage.",
+      "gateMechanism": "Exact test-count / test-name parity check + test-hygiene review gate (`.smithers/flows/ci-review-gates/flow.mdx`).",
+      "statusInRepo": "recommended_gate",
+      "evidence": [
+        "Applies directly to detected test runner(s): vitest."
+      ],
+      "estimatedCachedCost": "< 200ms",
+      "falsePositiveGuard": "Flags only objective anti-patterns (.only, unreasoned .skip, coverage floor decreases, test count regressions)."
+    },
+    {
+      "id": "docs-wiki-and-public-copy-drift",
+      "category": "docs",
+      "reviewIssueEliminated": "Reviewers catching broken internal doc/wiki links, missing architecture diagrams, stale generated artifacts, or forbidden copy/brand leaks.",
+      "gateMechanism": "`smithers-ci wiki check` + `smithers-ci home check` + `smithers-ci audit` public copy hygiene check.",
+      "statusInRepo": "enforced_by_init",
+      "evidence": [
+        "wiki/index.md detected and verified by `smithers-ci wiki check`.",
+        ".smithers/home.json detected and validated by `smithers-ci home check`."
+      ],
+      "estimatedCachedCost": "< 100ms",
+      "falsePositiveGuard": "Checks only deterministic link targets, schema bounds, and explicit repository hygiene rules."
+    },
+    {
+      "id": "untrusted-cache-poisoning-and-agent-merge-bypass",
+      "category": "security",
+      "reviewIssueEliminated": "Reviewers worrying that external PRs or autonomous agents could poison shared build caches, forge gate passes, or merge without a human.",
+      "gateMechanism": "3-tier `ExecutionTrust` isolation, untrusted-cas separation, single-use `smo_` PKCE tokens, and hard `person_only` boundaries.",
+      "statusInRepo": "enforced_by_init",
+      "evidence": [
+        "Untrusted community runs get warm read-only cache hits while writes and merge-gate satisfaction are structurally blocked.",
+        "Person-only actions (pr/merge, todo/commit, release/publish, secrets/write) are never callable by agents."
+      ],
+      "estimatedCachedCost": "< 10ms",
+      "falsePositiveGuard": "Structural runtime boundary; zero noisy lint alerts for contributors."
+    }
+  ],
+  "installedSkills": [
+    ".agents/skills/smithers-ci-10x/SKILL.md",
+    ".agents/skills/smithers-ci-review-gates/SKILL.md"
+  ],
+  "installedWorkflows": [
+    ".smithers/flows/ci-accelerate/flow.mdx",
+    ".smithers/flows/ci-review-gates/flow.mdx",
+    ".smithers/flows/ci-verify/flow.mdx"
+  ]
+}

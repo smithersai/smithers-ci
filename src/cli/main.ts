@@ -17,6 +17,14 @@ import {
   type MythicalHistorySnapshot,
   verifyMythicalHistory
 } from "../history/MythicalHistory.ts"
+import {
+  DEFAULT_TARGET_SPEEDUP_FACTOR,
+  analyzeRepositoryForCi,
+  formatInitAgentBrief,
+  formatInitReport,
+  initializeRepository,
+  parseInitAgentsFlag
+} from "../init/InitEngine.ts"
 import { SmithersCloudMcpServer, type JsonRpcRequest } from "../mcp/McpServer.ts"
 import { SharedObjectStore } from "../store/ObjectStore.ts"
 import type { TrustTier } from "../trust/ExecutionTrust.ts"
@@ -99,6 +107,9 @@ export async function runCli(
         "smithers-ci: Fast kernel-recorded CI, Lighthouse backpressure audits, Cloud MCP, Wiki, and Mythical History",
         "",
         "Commands:",
+        "  smithers-ci init [--dry-run] [--check] [--print] [--force] [--json]",
+        "                   [--agents agents|claude|codex|all] [--target-speedup <n>]",
+        "                                                     Initialize 10x+ CI acceleration skills, workflows, and review-gate plan",
         "  smithers-ci audit [--trust untrusted:community] [--trust-receipt <file>] [--out <dir>]",
         "                    [--typecheck-passed true|false] [--tests-passed <n>] [--tests-failed <n>]",
         "                                                     Run Lighthouse backpressure audit (defaults to untrusted:community)",
@@ -114,6 +125,78 @@ export async function runCli(
       ].join("\n")
     )
     return 0
+  }
+
+  if (cmd === "init") {
+    const agentsFlag = readFlag(argv, "--agents")
+    if (agentsFlag.state === "missing_value") {
+      console.error("Missing value for --agents (expected agents, claude, codex, comma-separated, or all)")
+      return 2
+    }
+    const targetSpeedupFlag = readFlag(argv, "--target-speedup")
+    if (targetSpeedupFlag.state === "missing_value") {
+      console.error("Missing value for --target-speedup (expected an integer between 2 and 1000)")
+      return 2
+    }
+
+    const agents =
+      agentsFlag.state === "present" ? parseInitAgentsFlag(agentsFlag.value) : (["agents"] as const)
+    if (!agents) {
+      console.error(
+        `Invalid value for --agents: "${agentsFlag.state === "present" ? agentsFlag.value : ""}" (expected agents, claude, codex, comma-separated, or all)`
+      )
+      return 2
+    }
+
+    let targetSpeedupFactor = DEFAULT_TARGET_SPEEDUP_FACTOR
+    if (targetSpeedupFlag.state === "present") {
+      const parsed = parseNonNegativeInt(targetSpeedupFlag.value, "--target-speedup")
+      if (parsed === null || parsed < 2 || parsed > 1000) {
+        console.error(`Invalid value for --target-speedup: expected an integer between 2 and 1000, received "${targetSpeedupFlag.value}"`)
+        return 2
+      }
+      targetSpeedupFactor = parsed
+    }
+
+    const asJson = argv.includes("--json")
+    const printOnly = argv.includes("--print")
+    const dryRun = argv.includes("--dry-run")
+    const checkOnly = argv.includes("--check")
+    const force = argv.includes("--force")
+
+    if (printOnly) {
+      const plan = analyzeRepositoryForCi(repoRoot, { agents, targetSpeedupFactor })
+      if (asJson) {
+        console.log(JSON.stringify(plan, null, 2))
+      } else {
+        console.log(formatInitAgentBrief(plan))
+      }
+      return 0
+    }
+
+    try {
+      const result = initializeRepository(repoRoot, {
+        agents,
+        targetSpeedupFactor,
+        dryRun,
+        checkOnly,
+        force
+      })
+      if (asJson) {
+        console.log(JSON.stringify(result, null, 2))
+      } else {
+        console.log(formatInitReport(result))
+      }
+      if (result.conflicts.length > 0) {
+        console.error(`Refused to overwrite unmanaged file(s): ${result.conflicts.join(", ")}`)
+      } else if (checkOnly && !result.ok) {
+        console.error(`Smithers CI init files out of date (${result.outOfDate.join(", ")}); run \`smithers-ci init\``)
+      }
+      return result.ok ? 0 : 1
+    } catch (err) {
+      console.error(err instanceof Error ? err.message : String(err))
+      return 1
+    }
   }
 
   if (cmd === "replay") {

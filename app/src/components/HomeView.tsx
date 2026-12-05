@@ -256,7 +256,7 @@ export function HomeView({ snapshot, role, onNavigate, onRequestWaitlist }: Home
             <div className="stat-label">Measured docs-only cached replay</div>
           </div>
           <div className="stat-card">
-            <div className="stat-value">20 MCP tools</div>
+            <div className="stat-value">{snapshot.mcpTools.length} MCP tools</div>
             <div className="stat-label">One-time smo_ sandbox auth + PKCE</div>
           </div>
         </div>

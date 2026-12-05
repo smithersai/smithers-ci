@@ -23,6 +23,7 @@ Every part of this repository runs publicly on Smithers Cloud at `smithers.sh/sm
 
 ## Navigate This Wiki
 
+- [[ci-acceleration-and-review-gates]] explains how `smithers-ci init` installs the 10x+ CI acceleration skills, workflows, and code-review-issue elimination gates into any repository.
 - [[kernel-observer]] explains how `smthrs-observe` captures every read, stat, and exec under bubblewrap with zero stale passes.
 - [[incremental-replay]] walks through the four-stage pipeline from workflow inventory to replay verification.
 - [[shared-object-store]] documents the content-addressed `/ac` and `/cas` remote cache plus R2 artifact storage.

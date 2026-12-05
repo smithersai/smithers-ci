@@ -141,6 +141,42 @@
       "model": null,
       "modelInvocable": true,
       "flows": []
+    },
+    {
+      "id": "ci-accelerate",
+      "summary": "Drive a 10x or better CI acceleration campaign without breaking tests or upsetting maintainers.",
+      "description": "Profiles baseline CI, eliminates cache busters, splits monoliths and import cycles, shards slow suites, and proves 0 mismatches.",
+      "featured": true,
+      "kind": "mdx",
+      "path": ".smithers/flows/ci-accelerate/flow.mdx",
+      "capabilities": ["fs:read:**", "fs:write:**"],
+      "model": null,
+      "modelInvocable": true,
+      "flows": []
+    },
+    {
+      "id": "ci-review-gates",
+      "summary": "Turn recurring human code review issues into fast, deterministic, cached CI gates.",
+      "description": "Mines recurring review pain, wires low-false-positive cached checks, and reports the exact code review issues that will no longer happen.",
+      "featured": true,
+      "kind": "mdx",
+      "path": ".smithers/flows/ci-review-gates/flow.mdx",
+      "capabilities": ["fs:read:**", "fs:write:**"],
+      "model": null,
+      "modelInvocable": true,
+      "flows": []
+    },
+    {
+      "id": "ci-verify",
+      "summary": "Verify initialized skills, workflows, untrusted PR safety, 0-mismatch replay, and Lighthouse audit scores.",
+      "description": "Guards against CI speedup regressions, review-gate drift, and trust-boundary violations.",
+      "featured": true,
+      "kind": "mdx",
+      "path": ".smithers/flows/ci-verify/flow.mdx",
+      "capabilities": ["fs:read:**"],
+      "model": null,
+      "modelInvocable": true,
+      "flows": []
     }
   ]
 }

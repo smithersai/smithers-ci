@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, rmSync } from "node:fs"
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -7,13 +7,15 @@ import { runCli } from "./main.ts"
 // The installed CLI runs with cwd in a consumer project, which has none of this repository's files.
 describe("CLI in a project without Smithers CI files", () => {
   let project: string
+  let stdout: string[]
   let stderr: string[]
 
   beforeEach(() => {
     project = mkdtempSync(join(tmpdir(), "smithers-ci-consumer-project-"))
+    stdout = []
     stderr = []
     vi.spyOn(console, "error").mockImplementation((line: string) => void stderr.push(line))
-    vi.spyOn(console, "log").mockImplementation(() => undefined)
+    vi.spyOn(console, "log").mockImplementation((line: string) => void stdout.push(line))
   })
 
   afterEach(() => {
@@ -35,5 +37,33 @@ describe("CLI in a project without Smithers CI files", () => {
     await expect(runCli(["--help"], project)).resolves.toBe(0)
     await expect(runCli(["inventory", "--json"], project)).resolves.toBe(0)
     expect(stderr).toEqual([])
+  })
+
+  it("prints the 10x+ init brief without writing, then initializes and checks skills + workflows", async () => {
+    await expect(runCli(["init", "--print"], project)).resolves.toBe(0)
+    expect(stdout.join("\n")).toContain("10x+ Initialization & Acceleration Brief")
+    expect(stdout.join("\n")).toContain("Code Review Issues That Will No Longer Happen")
+    expect(readdirSync(project)).toEqual([])
+
+    await expect(runCli(["init", "--dry-run"], project)).resolves.toBe(0)
+    expect(readdirSync(project)).toEqual([])
+
+    await expect(runCli(["init", "--check"], project)).resolves.toBe(1)
+    stderr.length = 0
+
+    await expect(runCli(["init"], project)).resolves.toBe(0)
+    expect(existsSync(join(project, ".agents/skills/smithers-ci-10x/SKILL.md"))).toBe(true)
+    expect(existsSync(join(project, ".agents/skills/smithers-ci-review-gates/SKILL.md"))).toBe(true)
+    expect(existsSync(join(project, ".smithers/flows/ci-accelerate/flow.mdx"))).toBe(true)
+    expect(existsSync(join(project, ".smithers/flows/ci-review-gates/flow.mdx"))).toBe(true)
+    expect(existsSync(join(project, ".smithers/flows/ci-verify/flow.mdx"))).toBe(true)
+    expect(existsSync(join(project, ".smithers/ci-acceleration.json"))).toBe(true)
+
+    await expect(runCli(["init", "--check"], project)).resolves.toBe(0)
+    expect(stderr).toEqual([])
+
+    // Invalid flags fail cleanly with exit 2
+    await expect(runCli(["init", "--agents", "invalid-agent"], project)).resolves.toBe(2)
+    await expect(runCli(["init", "--target-speedup", "1"], project)).resolves.toBe(2)
   })
 })

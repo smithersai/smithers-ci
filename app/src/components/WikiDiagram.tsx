@@ -32,7 +32,7 @@ const DIAGRAMS: Readonly<Record<string, DiagramSpec>> = {
       { x: 174, y: 24, w: 142, h: 58, label: "smthrs-observe", sub: "seccomp + bwrap", tone: "info" },
       { x: 348, y: 24, w: 162, h: 58, label: "Shared Object Store", sub: "build.smithers.sh", tone: "pass" },
       { x: 542, y: 24, w: 198, h: 58, label: "Lighthouse Audit", sub: "6 Categories (0-100)", tone: "accent" },
-      { x: 174, y: 116, w: 185, h: 56, label: "Authenticated Cloud MCP", sub: "20 tools · smo_ auth", tone: "info" },
+      { x: 174, y: 116, w: 185, h: 56, label: "Authenticated Cloud MCP", sub: "21 tools · smo_ auth", tone: "info" },
       { x: 382, y: 116, w: 184, h: 56, label: "Personalized Factory UI", sub: "Maintainer · Contrib · View", tone: "accent" },
       { x: 590, y: 116, w: 150, h: 56, label: "GitHub Mirror", sub: "Auto Docs & Release", tone: "pass" }
     ],
@@ -43,6 +43,25 @@ const DIAGRAMS: Readonly<Record<string, DiagramSpec>> = {
       { from: [428, 82], to: [428, 114] },
       { from: [359, 144], to: [380, 144] },
       { from: [566, 144], to: [588, 144] }
+    ]
+  },
+  "ci-acceleration-and-review-gates": {
+    viewBox: "0 0 760 190",
+    title: "smithers-ci init: 10x+ Acceleration & Review-Gate Pipeline",
+    nodes: [
+      { x: 14, y: 24, w: 152, h: 58, label: "smithers-ci init", sub: "Read-only repo scan", tone: "accent" },
+      { x: 198, y: 24, w: 168, h: 58, label: "Skills (.agents/skills)", sub: "10x + review-gates", tone: "info" },
+      { x: 398, y: 24, w: 172, h: 58, label: "Flows (.smithers/flows)", sub: "accelerate · gates · verify", tone: "info" },
+      { x: 598, y: 24, w: 148, h: 58, label: "ci-acceleration.json", sub: "Levers + caught issues", tone: "neutral" },
+      { x: 120, y: 116, w: 230, h: 56, label: "10x+ CI Speedup", sub: "0 mismatches · User Happiness", tone: "pass" },
+      { x: 398, y: 116, w: 280, h: 56, label: "Eliminated Review Issues", sub: "Fast deterministic cached CI gates", tone: "pass" }
+    ],
+    edges: [
+      { from: [166, 53], to: [196, 53] },
+      { from: [366, 53], to: [396, 53] },
+      { from: [570, 53], to: [596, 53] },
+      { from: [282, 82], to: [235, 114] },
+      { from: [484, 82], to: [538, 114] }
     ]
   },
   "kernel-observer": {

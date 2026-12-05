@@ -30,9 +30,12 @@ try {
       const api = await import(specifier)
       assert.ok(Object.keys(api).length, specifier)
     }
-    import { Audit, Trust } from "smithers-ci"
+    import { Audit, Init, Trust } from "smithers-ci"
     import { ratingForScore } from "smithers-ci/audit"
+    import { DEFAULT_TARGET_SPEEDUP_FACTOR, initializeRepository } from "smithers-ci/init"
     assert.equal(Audit.ratingForScore, ratingForScore)
+    assert.equal(Init.initializeRepository, initializeRepository)
+    assert.equal(DEFAULT_TARGET_SPEEDUP_FACTOR, 10)
     assert.equal(ratingForScore(100), "pass")
     assert.ok(Trust.VALID_TRUST_TIERS.has("untrusted:community"))
   `
@@ -50,6 +53,18 @@ try {
     assert.deepEqual([run.status, run.stderr.trim()], [1, message], args.join(" "))
   }
   assert.deepEqual(readdirSync(consumer).sort(), ["check.mts", "node_modules", "package-lock.json", "package.json"])
+  // Initializing a fresh consumer project prints the 10x brief without writing, then scaffolds skills + workflows cleanly.
+  const briefOut = execFileSync(cli, ["init", "--print"], { cwd: consumer, encoding: "utf8" })
+  assert.match(briefOut, /10x\+ Initialization & Acceleration Brief/)
+  assert.match(briefOut, /Code Review Issues That Will No Longer Happen/)
+  assert.deepEqual(readdirSync(consumer).sort(), ["check.mts", "node_modules", "package-lock.json", "package.json"])
+  const initOut = execFileSync(cli, ["init"], { cwd: consumer, encoding: "utf8" })
+  assert.match(initOut, /Target Speedup: 10x\+/)
+  assert.match(initOut, /\.agents\/skills\/smithers-ci-10x\/SKILL\.md/)
+  assert.match(initOut, /\.smithers\/flows\/ci-accelerate\/flow\.mdx/)
+  assert.match(initOut, /Code Review Issues That Will No Longer Happen/)
+  const checkOut = execFileSync(cli, ["init", "--check"], { cwd: consumer, encoding: "utf8" })
+  assert.match(checkOut, /CHECK PASSED/)
   // npm marks bins executable on install. A tarball unpacked any other way keeps the packed mode, so pack it executable.
   if (process.platform !== "win32") {
     execFileSync("tar", ["-xzf", tarball, "-C", work])

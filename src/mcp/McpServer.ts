@@ -9,6 +9,11 @@ import {
 } from "../auth/OneTimeToken.ts"
 import { FactoryActionError, FactoryState } from "../factory/FactoryState.ts"
 import { MythicalHistorySequencer } from "../history/MythicalHistory.ts"
+import {
+  DEFAULT_TARGET_SPEEDUP_FACTOR,
+  analyzeRepositoryForCi,
+  formatInitAgentBrief
+} from "../init/InitEngine.ts"
 import { SharedObjectStore } from "../store/ObjectStore.ts"
 import {
   PERSON_ONLY_ACTIONS,
@@ -257,6 +262,18 @@ export const MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     description: "Explain the caller's verified trust tier, cache/gate capabilities, and root-input-tracing boundaries.",
     requiredScope: null,
     inputSchema: { type: "object", properties: {} }
+  },
+  {
+    name: "ci_init_plan",
+    description:
+      "Analyze the repository for 10x+ CI acceleration opportunities, initialized skills and workflows, and recurring code review issues eliminated by automated CI gates.",
+    requiredScope: null,
+    inputSchema: {
+      type: "object",
+      properties: {
+        targetSpeedupFactor: { type: "number" }
+      }
+    }
   }
 ]
 
@@ -771,6 +788,18 @@ export class SmithersCloudMcpServer {
           capabilities: evaluateExecutionPolicy(execution),
           personOnlyActions: PERSON_ONLY_ACTIONS,
           rootInputTracing: ROOT_INPUT_TRACING_TABLE
+        }
+      }
+      case "ci_init_plan": {
+        const rawTarget = args.targetSpeedupFactor
+        const targetSpeedupFactor =
+          typeof rawTarget === "number" && Number.isFinite(rawTarget)
+            ? rawTarget
+            : DEFAULT_TARGET_SPEEDUP_FACTOR
+        const plan = analyzeRepositoryForCi(this.ctx.repoRoot, { targetSpeedupFactor })
+        return {
+          plan,
+          brief: formatInitAgentBrief(plan)
         }
       }
       default:

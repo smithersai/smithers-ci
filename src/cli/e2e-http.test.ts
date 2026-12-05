@@ -30,7 +30,8 @@ describe("Local Streamable HTTP Cloud MCP E2E", () => {
       })
       expect(listRes.status).toBe(200)
       const listJson = (await listRes.json()) as { result: { tools: Array<{ name: string }> } }
-      expect(listJson.result.tools.length).toBe(20)
+      expect(listJson.result.tools.length).toBe(21)
+      expect(listJson.result.tools.some((t) => t.name === "ci_init_plan")).toBe(true)
 
       // 3. Mint PKCE S256 token on live server's OneTimeTokenStore and exchange over HTTP
       const verifier = "live-http-e2e-pkce-verifier-0123456789abcdef0123456789"

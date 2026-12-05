@@ -119,5 +119,26 @@ describe("SmithersCloudMcpServer", () => {
         "trustBoundary"
       ])
     }
+
+    // ci_init_plan exposes the 10x+ acceleration plan and eliminated code review issues publicly.
+    const initPlan = server.handleRpc({
+      jsonrpc: "2.0",
+      id: 8,
+      method: "tools/call",
+      params: { name: "ci_init_plan", arguments: {} }
+    })
+    expect(initPlan.error).toBeUndefined()
+    const initResult = (
+      initPlan.result as {
+        structuredContent: {
+          plan: { targetSpeedupFactor: number; reviewIssuesEliminated: Array<unknown>; speedupLevers: Array<unknown> }
+          brief: string
+        }
+      }
+    ).structuredContent
+    expect(initResult.plan.targetSpeedupFactor).toBe(10)
+    expect(initResult.plan.speedupLevers.length).toBeGreaterThanOrEqual(5)
+    expect(initResult.plan.reviewIssuesEliminated.length).toBeGreaterThanOrEqual(6)
+    expect(initResult.brief).toContain("Code Review Issues That Will No Longer Happen")
   })
 })

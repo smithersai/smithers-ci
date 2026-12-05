@@ -3,6 +3,7 @@
   "wikiRoot": "wiki",
   "checks": [
     { "id": "fast-check", "command": "bun run fast-check", "tier": "fast" },
+    { "id": "init-check", "command": "bun run init:check", "tier": "medium" },
     { "id": "wiki-check", "command": "bun run wiki:check", "tier": "medium" },
     { "id": "home-check", "command": "bun run home:check", "tier": "medium" },
     { "id": "history-verify", "command": "bun run history:verify", "tier": "medium" },
@@ -15,6 +16,12 @@
       "title": "Smithers CI Architecture Overview",
       "doc": "wiki/index.md",
       "inputs": ["README.md", ".smithers/FACTORY.ts", ".smithers/WORKSPACE.ts"]
+    },
+    {
+      "slug": "ci-acceleration-and-review-gates",
+      "title": "10x+ CI Acceleration Skills, Workflows, and Review Gates",
+      "doc": "wiki/ci-acceleration-and-review-gates.md",
+      "inputs": ["src/init/InitEngine.ts", "src/init/Templates.ts", ".smithers/ci-acceleration.json"]
     },
     {
       "slug": "kernel-observer",
