@@ -42,6 +42,34 @@
         "on": "manual",
         "flow": "release",
         "title": "Cut & Publish Release"
+      },
+      {
+        "on": "cron",
+        "flow": "gardening",
+        "cron": "10 8 * * *",
+        "timezone": "America/Los_Angeles",
+        "overlap": "skip",
+        "catchUp": "none",
+        "title": "Daily repository gardening"
+      },
+      {
+        "on": "manual",
+        "flow": "gardening",
+        "title": "Run daily repository gardening"
+      },
+      {
+        "on": "cron",
+        "flow": "security-audit",
+        "cron": "55 5 * * *",
+        "timezone": "America/Los_Angeles",
+        "overlap": "skip",
+        "catchUp": "none",
+        "title": "Daily WorkflowInventory security audit and full-check"
+      },
+      {
+        "on": "manual",
+        "flow": "security-audit",
+        "title": "Run WorkflowInventory security audit and full-check"
       }
     ]
   },
@@ -174,6 +202,30 @@
       "kind": "mdx",
       "path": ".smithers/flows/ci-verify/flow.mdx",
       "capabilities": ["fs:read:**"],
+      "model": null,
+      "modelInvocable": true,
+      "flows": []
+    },
+    {
+      "id": "gardening",
+      "summary": "Daily repository gardening: verify prompt, fast-check, WorkflowInventory, init/wiki/home/history parity, and Lighthouse audit.",
+      "description": "Daily Smithers Cloud gardening workflow checking prompt integrity, tests, security inventory, and factory hygiene.",
+      "featured": true,
+      "kind": "ts",
+      "path": ".smithers/workflows/gardening.ts",
+      "capabilities": ["sandbox:job"],
+      "model": null,
+      "modelInvocable": true,
+      "flows": []
+    },
+    {
+      "id": "security-audit",
+      "summary": "Daily WorkflowInventory untrusted-PR audit and full-check verification.",
+      "description": "Runs WorkflowInventory untrusted-PR secret-isolation audit and full-check across typecheck, tests, UI build, and npm tarball.",
+      "featured": true,
+      "kind": "ts",
+      "path": ".smithers/workflows/security-audit.ts",
+      "capabilities": ["sandbox:job"],
       "model": null,
       "modelInvocable": true,
       "flows": []

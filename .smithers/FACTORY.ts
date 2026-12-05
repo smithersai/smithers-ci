@@ -98,6 +98,18 @@ export const factory = {
       path: ".smithers/flows/ci-verify/flow.mdx",
       featured: true,
       summary: "Verify initialized skills and workflows, untrusted PR security boundaries, 0-mismatch replay, and Lighthouse backpressure scores."
+    },
+    {
+      id: "gardening",
+      path: ".smithers/workflows/gardening.ts",
+      featured: true,
+      summary: "Daily repository gardening: verify prompt, fast-check, WorkflowInventory audit, init/wiki/home/history parity, and Lighthouse audit."
+    },
+    {
+      id: "security-audit",
+      path: ".smithers/workflows/security-audit.ts",
+      featured: true,
+      summary: "Daily WorkflowInventory untrusted-PR security audit and full-check (typecheck, tests, UI build, tarball smoke)."
     }
   ]
 } as const
