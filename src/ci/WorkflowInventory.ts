@@ -37,6 +37,27 @@ const DEPLOY_SECRET_RE = /secrets\.CLOUDFLARE_API_TOKEN/
 const NPM_SECRET_RE = /secrets\.NPM_TOKEN/
 const CONTROL_SECRET_RE = /secrets\.SMITHERS_CONTROL_SECRET/
 
+function cleanTriggerToken(raw: string): string {
+  const withoutComment = raw.replace(/\s+#.*$/, "").trim()
+  return withoutComment.replace(/^["']|["']$/g, "").trim()
+}
+
+function stripYamlCommentLines(block: string): string {
+  return block
+    .split(/\r?\n/)
+    .filter((line) => !/^\s*#/.test(line))
+    .join("\n")
+}
+
+function checkCheckoutPersistCredentials(uncommentedBlock: string): boolean {
+  const stepBlocks = uncommentedBlock.split(/^(?=      - )/m)
+  const checkoutSteps = stepBlocks.filter((step) => /\buses:\s*actions\/checkout(?:@|\s|$)/.test(step))
+  if (checkoutSteps.length > 0) {
+    return checkoutSteps.every((step) => /persist-credentials:\s*false\b/.test(step))
+  }
+  return /persist-credentials:\s*false\b/.test(uncommentedBlock)
+}
+
 /**
  * Lightweight, zero-dependency GitHub Actions workflow inventory and trust-boundary
  * auditor. Parses `.github/workflows/*.{yml,yaml}`, discovers triggers, jobs, steps,
@@ -68,23 +89,26 @@ export function inventoryGithubWorkflows(repoRoot: string): RepositoryWorkflowIn
     const nameMatch = raw.match(/^name:\s*(.+)$/m)
     const workflowName = nameMatch ? nameMatch[1]!.trim().replace(/^["']|["']$/g, "") : file
 
-    // Parse top-level `on:` triggers
+    // Parse top-level `on:` triggers (supports scalar, flow array, block map, and block sequence forms)
     const triggers: string[] = []
+    const addTrigger = (candidate: string) => {
+      const clean = cleanTriggerToken(candidate)
+      if (clean && !triggers.includes(clean)) triggers.push(clean)
+    }
     let inOn = false
     for (const line of lines) {
-      if (/^on:\s*$/.test(line)) {
+      if (/^on:\s*(?:#.*)?$/.test(line)) {
         inOn = true
         continue
       }
       if (/^on:\s*(.+)$/.test(line)) {
-        const inline = line.replace(/^on:\s*/, "").trim()
+        const inline = line.replace(/^on:\s*/, "").replace(/\s+#.*$/, "").trim()
         if (inline.startsWith("[") && inline.endsWith("]")) {
           for (const t of inline.slice(1, -1).split(",")) {
-            const clean = t.trim()
-            if (clean) triggers.push(clean)
+            addTrigger(t)
           }
         } else if (inline) {
-          triggers.push(inline)
+          addTrigger(inline)
         }
         inOn = false
         continue
@@ -94,8 +118,11 @@ export function inventoryGithubWorkflows(repoRoot: string): RepositoryWorkflowIn
           inOn = false
           continue
         }
-        const trigMatch = line.match(/^  ([a-z_]+):/)
-        if (trigMatch?.[1]) triggers.push(trigMatch[1])
+        if (/^\s*#/.test(line) || line.trim() === "") continue
+        const mapMatch = line.match(/^  ["']?([a-z_]+)["']?:\s*(?:#.*)?$|^  ["']?([a-z_]+)["']?:/)
+        const seqMatch = line.match(/^  -\s+["']?([a-z_]+)["']?\s*(?:#.*)?$/)
+        const matched = mapMatch?.[1] ?? mapMatch?.[2] ?? seqMatch?.[1]
+        if (matched) addTrigger(matched)
       }
     }
 
@@ -110,19 +137,20 @@ export function inventoryGithubWorkflows(repoRoot: string): RepositoryWorkflowIn
     const flushJob = () => {
       if (!currentJobId) return
       const block = currentJobLines.join("\n")
-      const jobName = block.match(/^    name:\s*(.+)$/m)?.[1]?.trim().replace(/^["']|["']$/g, "") ?? currentJobId
-      const runsOn = block.match(/^    runs-on:\s*(.+)$/m)?.[1]?.trim() ?? "unknown"
-      const stepsCount = (block.match(/^      - /gm) ?? []).length
-      const usesCacheWriteSecret = WRITE_SECRET_RE.test(block)
-      const usesDeploySecret = DEPLOY_SECRET_RE.test(block)
-      const usesNpmSecret = NPM_SECRET_RE.test(block)
-      const usesControlSecret = CONTROL_SECRET_RE.test(block)
-      const hasPersistCredentialsFalse = /persist-credentials:\s*false/.test(block)
+      const uncommented = stripYamlCommentLines(block)
+      const jobName = uncommented.match(/^    name:\s*(.+)$/m)?.[1]?.trim().replace(/^["']|["']$/g, "") ?? currentJobId
+      const runsOn = uncommented.match(/^    runs-on:\s*(.+)$/m)?.[1]?.trim() ?? "unknown"
+      const stepsCount = (uncommented.match(/^      - /gm) ?? []).length
+      const usesCacheWriteSecret = WRITE_SECRET_RE.test(uncommented)
+      const usesDeploySecret = DEPLOY_SECRET_RE.test(uncommented)
+      const usesNpmSecret = NPM_SECRET_RE.test(uncommented)
+      const usesControlSecret = CONTROL_SECRET_RE.test(uncommented)
+      const hasPersistCredentialsFalse = checkCheckoutPersistCredentials(uncommented)
 
       const splitCandidates: string[] = []
-      if (/\bbun run full-check\b/.test(block)) splitCandidates.push("fast-check + medium-check + build:ui")
-      if (/\bvitest\b|\bbun run test\b/.test(block)) splitCandidates.push("test-shards")
-      if (/\btsc\b|\bbun run typecheck\b/.test(block)) splitCandidates.push("typecheck")
+      if (/\bbun run full-check\b/.test(uncommented)) splitCandidates.push("fast-check + medium-check + build:ui")
+      if (/\bvitest\b|\bbun run test\b/.test(uncommented)) splitCandidates.push("test-shards")
+      if (/\btsc\b|\bbun run typecheck\b/.test(uncommented)) splitCandidates.push("typecheck")
 
       jobs.push({
         id: currentJobId,

@@ -634,4 +634,39 @@ describe("Normal CLI Audit & Trust Provenance (real bin/smithers-ci.mjs entry po
     expect(identity.repository).toBe("smithersai/smithers-ci")
   })
 
+  it("validates auth mint and mcp serve CLI flags and keeps --help aligned with supported flags", async () => {
+    const helpRes = runRealCli(["--help"])
+    expect(helpRes.status).toBe(0)
+    for (const flag of [
+      "--ttl <seconds>",
+      "--typecheck-duration-ms <ms>",
+      "--tests-duration-ms <ms>",
+      "--unmeasured",
+      "--mint-bootstrap"
+    ]) {
+      expect(helpRes.stdout).toContain(flag)
+    }
+
+    const badTier = await runCli(["auth", "mint", "--tier", "trusted:root"])
+    expect(badTier).toBe(2)
+
+    const badTtl = await runCli(["auth", "mint", "--ttl", "0"])
+    expect(badTtl).toBe(2)
+
+    const missingTtl = await runCli(["auth", "mint", "--ttl"])
+    expect(missingTtl).toBe(2)
+
+    const existingOutDir = makeTempDir("smithers-auth-mint-existing-")
+    const existingFile = join(existingOutDir, "token.txt")
+    writeFileSync(existingFile, "preexisting\n", "utf8")
+    const refusedOverwrite = await runCli(["auth", "mint", "--out", existingFile])
+    expect(refusedOverwrite).toBe(1)
+
+    const badPort = await runCli(["mcp", "serve", "--port", "99999"])
+    expect(badPort).toBe(2)
+
+    const missingPort = await runCli(["mcp", "serve", "--port"])
+    expect(missingPort).toBe(2)
+  })
+
 })

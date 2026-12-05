@@ -1,17 +1,36 @@
-import { mkdtempSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it } from "vitest"
 import { SharedObjectStore } from "../store/ObjectStore.ts"
 import { signExecutionClaim, verifyExecutionTrust } from "../trust/ExecutionTrust.ts"
-import { formatReplayReport, runIncrementalReplay } from "./ReplayEngine.ts"
+import {
+  type ReplayTargetSpec,
+  computeTargetActionKey,
+  formatReplayReport,
+  runIncrementalReplay
+} from "./ReplayEngine.ts"
 
 const SECRET = "replay-engine-test-secret-0123456789"
 const SHA = "46412bca49c3a0f1234567890abcdef123456789"
 
+const tempDirs: string[] = []
+function makeTempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix))
+  tempDirs.push(dir)
+  return dir
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()
+    if (dir) rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 describe("ReplayEngine (content-addressed incremental replay with trust isolation)", () => {
   it("populates shared cache on trusted cold run, achieves 100% warm hits with 0 mismatches on untrusted community run, and blocks untrusted cache writes", () => {
-    const tmp = mkdtempSync(join(tmpdir(), "smithers-replay-test-"))
+    const tmp = makeTempDir("smithers-replay-test-")
     const store = new SharedObjectStore({ rootDir: tmp })
     const now = new Date()
     const issuedAt = now.toISOString()
@@ -82,5 +101,95 @@ describe("ReplayEngine (content-addressed incremental replay with trust isolatio
     const text = formatReplayReport(warmUntrusted)
     expect(text).toContain("UNTRUSTED COMMUNITY")
     expect(text).toContain("Mismatches: 0")
+  })
+
+  it("derives deterministic, domain-separated action keys, ignores symlinks, and invalidates on single-byte mutation", () => {
+    const repo = makeTempDir("smithers-replay-keys-")
+    const outside = makeTempDir("smithers-replay-outside-")
+    mkdirSync(join(repo, "pkg"), { recursive: true })
+    writeFileSync(join(repo, "pkg", "a.ts"), "export const v = 1\n", "utf8")
+    writeFileSync(join(outside, "secret.txt"), "outside-secret\n", "utf8")
+    symlinkSync(join(outside, "secret.txt"), join(repo, "pkg", "escape-link.txt"))
+
+    const targetA: ReplayTargetSpec = {
+      id: "target-a",
+      label: "Target A",
+      category: "core",
+      inputGlobs: ["pkg"],
+      simulatedColdMs: 500
+    }
+    const targetB: ReplayTargetSpec = {
+      ...targetA,
+      id: "target-b"
+    }
+
+    const keyA1 = computeTargetActionKey(repo, targetA)
+    const keyA2 = computeTargetActionKey(repo, targetA)
+    const keyB = computeTargetActionKey(repo, targetB)
+
+    // Deterministic and symlink skipped
+    expect(keyA1).toEqual(keyA2)
+    expect(keyA1.inputFileCount).toBe(1)
+    // Domain-separated by target id even on identical inputs
+    expect(keyA1.actionKey).not.toBe(keyB.actionKey)
+
+    // Single-byte mutation invalidates the action key
+    writeFileSync(join(repo, "pkg", "a.ts"), "export const v = 2\n", "utf8")
+    const keyAMutated = computeTargetActionKey(repo, targetA)
+    expect(keyAMutated.actionKey).not.toBe(keyA1.actionKey)
+  })
+
+  it("detects cached payload parity mismatches when verifyParity is enabled", () => {
+    const repo = makeTempDir("smithers-replay-parity-repo-")
+    const storeDir = makeTempDir("smithers-replay-parity-store-")
+    mkdirSync(join(repo, "src"), { recursive: true })
+    writeFileSync(join(repo, "src", "mod.ts"), "export const x = 42\n", "utf8")
+
+    const store = new SharedObjectStore({ rootDir: storeDir })
+    const now = new Date()
+    const issuedAt = now.toISOString()
+    const expiresAt = new Date(now.getTime() + 600_000).toISOString()
+    const trusted = verifyExecutionTrust(
+      signExecutionClaim(
+        {
+          tier: "trusted:sandbox",
+          callerKind: "sandbox",
+          actor: "cfbox-parity-01",
+          repository: "smithersai/smithers-ci",
+          commitSha: SHA,
+          sandboxId: "cfbox-parity-01",
+          issuedAt,
+          expiresAt
+        },
+        SECRET
+      ),
+      { signingSecret: SECRET }
+    )
+    const spec: ReplayTargetSpec = {
+      id: "parity-check",
+      label: "Parity target",
+      category: "core",
+      inputGlobs: ["src"],
+      simulatedColdMs: 400
+    }
+    const { actionKey } = computeTargetActionKey(repo, spec)
+    store.putActionCache(
+      actionKey,
+      JSON.stringify({ targetId: spec.id, actionKey, corrupted: true }),
+      { exitCode: 0, durationMs: 5 },
+      trusted
+    )
+
+    const report = runIncrementalReplay({
+      repoRoot: repo,
+      store,
+      execution: trusted,
+      targets: [spec],
+      verifyParity: true
+    })
+    expect(report.cacheHits).toBe(1)
+    expect(report.mismatches).toBe(1)
+    expect(report.targets[0]?.parityChecked).toBe(true)
+    expect(report.targets[0]?.mismatch).toBe(true)
   })
 })

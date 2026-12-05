@@ -27,7 +27,7 @@ import {
 } from "../init/InitEngine.ts"
 import { SmithersCloudMcpServer, type JsonRpcRequest } from "../mcp/McpServer.ts"
 import { SharedObjectStore } from "../store/ObjectStore.ts"
-import type { TrustTier } from "../trust/ExecutionTrust.ts"
+import { VALID_TRUST_TIERS, type TrustTier } from "../trust/ExecutionTrust.ts"
 import {
   type ExternalTrustReceiptAdapter,
   resolveCliExecutionTrust
@@ -111,16 +111,18 @@ export async function runCli(
         "                   [--agents agents|claude|codex|all] [--target-speedup <n>]",
         "                                                     Initialize 10x+ CI acceleration skills, workflows, and review-gate plan",
         "  smithers-ci audit [--trust untrusted:community] [--trust-receipt <file>] [--out <dir>]",
-        "                    [--typecheck-passed true|false] [--tests-passed <n>] [--tests-failed <n>]",
+        "                    [--typecheck-passed true|false] [--typecheck-duration-ms <ms>]",
+        "                    [--tests-passed <n>] [--tests-failed <n>] [--tests-duration-ms <ms>] [--unmeasured]",
         "                                                     Run Lighthouse backpressure audit (defaults to untrusted:community)",
         "  smithers-ci replay [--trust untrusted:community] [--trust-receipt <file>] [--json]",
         "                                                     Run content-addressed incremental replay against shared cache",
         "  smithers-ci inventory [--json]                     Inventory GitHub workflows and audit PR secret isolation",
-        "  smithers-ci auth mint --subject <id> [--tier <tier>] [--scopes <csv>] [--out <file>]",
+        "  smithers-ci auth mint [--subject <id>] [--tier <tier>] [--scopes <csv>] [--ttl <seconds>] [--out <file>]",
         "  smithers-ci wiki check                             Verify Obsidian wiki links and diagrams",
         "  smithers-ci home check                             Validate .smithers/home.json against Home.read bounds",
         "  smithers-ci history verify                         Verify Mythical History linear stack and export manifest",
-        "  smithers-ci mcp serve [--port <port>]              Run local Streamable HTTP Cloud MCP server",
+        "  smithers-ci mcp serve [--port <port>] [--mint-bootstrap] [--subject <id>]",
+        "                                                     Run local Streamable HTTP Cloud MCP server",
         "  smithers-ci store stats                            Inspect shared object store statistics"
       ].join("\n")
     )
@@ -424,33 +426,83 @@ export async function runCli(
   }
 
   if (cmd === "auth" && sub === "mint") {
-    const subject = parseFlag(argv, "--subject") ?? "sandbox:cfbox-ephemeral"
-    const tier = (parseFlag(argv, "--tier") ?? "trusted:sandbox") as TrustTier
-    const scopesCsv =
-      parseFlag(argv, "--scopes") ??
-      "mcp:read,mcp:write,cache:read,cache:write,artifact:write:trusted,todo:draft,issue:create,changeset:propose,audit:run"
-    const outFile = parseFlag(argv, "--out")
-    const ttlSeconds = Number(parseFlag(argv, "--ttl") ?? "300")
-    const store = new OneTimeTokenStore()
-    const minted = store.mint({
-      repository: "smithersai/smithers-ci",
-      subject,
-      mintedBy: "roninjin10",
-      trustTier: tier,
-      scopes: scopesCsv.split(","),
-      sandboxId: tier === "trusted:sandbox" ? subject.replace(/^sandbox:/, "") : null,
-      ttlSeconds
-    })
-
-    if (outFile) {
-      const files = writeTokenFile(resolve(repoRoot, outFile), minted)
-      console.log(`Wrote mode-600 one-time token: ${files.tokenPath}`)
-      console.log(`Wrote scope receipt:           ${files.receiptPath}`)
-      return 0
+    const subjectFlag = readFlag(argv, "--subject")
+    if (subjectFlag.state === "missing_value") {
+      console.error("Missing value for --subject")
+      return 2
+    }
+    const tierFlag = readFlag(argv, "--tier")
+    if (tierFlag.state === "missing_value") {
+      console.error("Missing value for --tier")
+      return 2
+    }
+    const scopesFlag = readFlag(argv, "--scopes")
+    if (scopesFlag.state === "missing_value") {
+      console.error("Missing value for --scopes")
+      return 2
+    }
+    const outFlag = readFlag(argv, "--out")
+    if (outFlag.state === "missing_value") {
+      console.error("Missing value for --out")
+      return 2
+    }
+    const ttlFlag = readFlag(argv, "--ttl")
+    if (ttlFlag.state === "missing_value") {
+      console.error("Missing value for --ttl")
+      return 2
     }
 
-    console.log(formatBootstrapEnvelope(minted))
-    return 0
+    const rawTier = tierFlag.state === "present" ? tierFlag.value : "trusted:sandbox"
+    if (!VALID_TRUST_TIERS.has(rawTier)) {
+      console.error(
+        `Invalid value for --tier: "${rawTier}" (expected untrusted:community, trusted:sandbox, or trusted:maintainer)`
+      )
+      return 2
+    }
+    const tier = rawTier as TrustTier
+
+    let ttlSeconds = 300
+    if (ttlFlag.state === "present") {
+      const parsedTtl = parseNonNegativeInt(ttlFlag.value, "--ttl")
+      if (parsedTtl === null || parsedTtl < 1) {
+        console.error(`Invalid value for --ttl: expected a positive integer number of seconds, received "${ttlFlag.value}"`)
+        return 2
+      }
+      ttlSeconds = parsedTtl
+    }
+
+    const subject = subjectFlag.state === "present" ? subjectFlag.value : "sandbox:cfbox-ephemeral"
+    const scopesCsv =
+      scopesFlag.state === "present"
+        ? scopesFlag.value
+        : "mcp:read,mcp:write,cache:read,cache:write,artifact:write:trusted,todo:draft,issue:create,changeset:propose,audit:run"
+    const outFile = outFlag.state === "present" ? outFlag.value : undefined
+
+    try {
+      const store = new OneTimeTokenStore()
+      const minted = store.mint({
+        repository: "smithersai/smithers-ci",
+        subject,
+        mintedBy: "roninjin10",
+        trustTier: tier,
+        scopes: scopesCsv.split(","),
+        sandboxId: tier === "trusted:sandbox" ? subject.replace(/^sandbox:/, "") : null,
+        ttlSeconds
+      })
+
+      if (outFile) {
+        const files = writeTokenFile(resolve(repoRoot, outFile), minted)
+        console.log(`Wrote mode-600 one-time token: ${files.tokenPath}`)
+        console.log(`Wrote scope receipt:           ${files.receiptPath}`)
+        return 0
+      }
+
+      console.log(formatBootstrapEnvelope(minted))
+      return 0
+    } catch (err) {
+      console.error(err instanceof Error ? err.message : String(err))
+      return 1
+    }
   }
 
   if (cmd === "wiki" && sub === "check") {
@@ -527,13 +579,31 @@ export async function runCli(
   }
 
   if (cmd === "mcp" && sub === "serve") {
-    const port = Number(parseFlag(argv, "--port") ?? "7440")
+    const portFlag = readFlag(argv, "--port")
+    if (portFlag.state === "missing_value") {
+      console.error("Missing value for --port")
+      return 2
+    }
+    const subjectFlag = readFlag(argv, "--subject")
+    if (subjectFlag.state === "missing_value") {
+      console.error("Missing value for --subject")
+      return 2
+    }
+    let port = 7440
+    if (portFlag.state === "present") {
+      const parsedPort = parseNonNegativeInt(portFlag.value, "--port")
+      if (parsedPort === null || parsedPort > 65535) {
+        console.error(`Invalid value for --port: expected an integer between 0 and 65535, received "${portFlag.value}"`)
+        return 2
+      }
+      port = parsedPort
+    }
     const started = await startLocalMcpHttpServer({ repoRoot, port })
     console.log(`Smithers CI Cloud MCP listening on ${started.baseUrl}/smithersai/smithers-ci/mcp`)
     if (argv.includes("--mint-bootstrap")) {
       const minted = started.tokens.mint({
         repository: "smithersai/smithers-ci",
-        subject: parseFlag(argv, "--subject") ?? "sandbox:cfbox-local-01",
+        subject: subjectFlag.state === "present" ? subjectFlag.value : "sandbox:cfbox-local-01",
         mintedBy: "roninjin10",
         trustTier: "trusted:sandbox",
         scopes: [

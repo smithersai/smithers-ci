@@ -1092,7 +1092,13 @@ export class FactoryHubDO {
           const q = typeof args.query === "string" ? args.query.trim().toLowerCase() : ""
           output = {
             pages: FACTORY_SNAPSHOT.wiki.pages
-              .filter((p) => !q || p.title.toLowerCase().includes(q) || p.markdown.toLowerCase().includes(q))
+              .filter(
+                (p) =>
+                  !q ||
+                  p.title.toLowerCase().includes(q) ||
+                  p.summary.toLowerCase().includes(q) ||
+                  p.markdown.toLowerCase().includes(q)
+              )
               .map(({ slug, title, summary, linksOut, backlinks }) => ({ slug, title, summary, linksOut, backlinks }))
           }
           break

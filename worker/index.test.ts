@@ -194,5 +194,28 @@ describe("Cloudflare Worker + FactoryHubDO (Factory UI + Live Cloud MCP + One-Ti
     expect(wikiMd.status).toBe(200)
     expect(wikiMd.headers.get("content-type")).toContain("text/markdown")
     expect(await wikiMd.text()).toContain("Execution Trust")
+
+    // wiki_search matches frontmatter summary text (parity with src/wiki/WikiEngine.ts)
+    const searchRes = await worker.fetch(
+      new Request("https://smithers.sh/smithersai/smithers-ci/mcp", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 42,
+          method: "tools/call",
+          params: {
+            name: "wiki_search",
+            arguments: { query: "kernel-recorded incremental targets" }
+          }
+        })
+      }),
+      {}
+    )
+    expect(searchRes.status).toBe(200)
+    const searchJson = (await searchRes.json()) as {
+      result: { structuredContent: { pages: Array<{ slug: string }> } }
+    }
+    expect(searchJson.result.structuredContent.pages.some((r) => r.slug === "index")).toBe(true)
   })
 })
