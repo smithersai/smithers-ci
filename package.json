@@ -67,6 +67,7 @@
     "dist/src/",
     "dist/ui/",
     "src/**/*.ts",
+    "SKILL.md",
     "skills/**/*.md",
     ".smithers/flows/**/*.mdx",
     "wiki/**/*.md",

@@ -13,23 +13,23 @@ Replay hashes files in a stable checkout. The component checks assume no concurr
 | `src/ci/ReplayEngine.ts` | d989d46cabc27503ac45f2b6deae174307fce78c703fc6d853f173a8ce980419 | [FUZZ] verify/fuzz.ts checks poisoned hits and linked ancestors |
 | `src/ci/WorkflowInventory.ts` | 06e09f414ac0782ab9cbe73a64a0e785cd3974d219139bd25f240f5c0bac696b | [TEST] WorkflowInventory.test.ts flags privileged PR jobs |
 | `src/cli/CheckoutIdentity.ts` | 55ccbabeaa069349998aeb89fdb42c402b38c9f1c9dad0c4e0c7e56081f668b4 | [TEST] audit-cli.test.ts checks provenance. Restrict VCS arguments and strip remote credentials |
-| `src/cli/main.ts` | 25052619c598acd9712557987a97463d0dc39cafa2ec15bad3ff9c30fed5188d | [TEST] audit-cli.test.ts checks ambient secret exclusion from reports |
+| `src/cli/main.ts` | e9de8e215424f57fd8424054de92e9df1675eb87fab400df730bfe9267afc1d8 | [TEST] audit-cli.test.ts checks ambient secret exclusion from reports |
 | `src/factory/Audience.ts` | 9f14035ce95a7cdaf3bc1d7459ffb06e81739f4216d3f08b6ec71a6f41bf20c3 | [ARG] Review exported data for secret and trust provenance before serialization |
 | `src/factory/FactoryState.ts` | 7d47364049626f134924e1c1cd6e2815600d49d1b2b3a085df3744c0a47cc378 | [ARG] Review exported data for secret and trust provenance before serialization |
 | `src/history/MythicalHistory.ts` | ac454ac48e485f67db839a8e656fbf41323fb42c129b2a772e6a6979874a2ff9 | [ARG] Review exported data for secret and trust provenance before serialization |
 | `src/index.ts` | ffdd550718d2d90b03582df6a1936ee8302536561ee572a6040fd2fb64b07881 | [ARG] Review exported data for secret and trust provenance before serialization |
 | `src/init/InitEngine.ts` | f036afcfb94be22d52696a252ef91f296dfa10264d9ddf9f7f089070f162eb8a | [ARG] Review exported data for secret and trust provenance before serialization |
 | `src/init/Templates.ts` | c41d102b1da8e98074b23bfefb46e53eb9b65e6e6332601673afe28697f92d0a | [ARG] Review exported data for secret and trust provenance before serialization |
-| `src/mcp/McpServer.ts` | 5da0900d1410518ad68fedc6ecce41594f62ed416fa28b0db6e17ecd259a0da3 | [TEST] McpServer.test.ts covers tool authorization |
+| `src/mcp/McpServer.ts` | b570f06e4956e6f122995a043472ff20da482b4d6072086994dec6f15065d863 | [TEST] McpServer.test.ts covers tool authorization |
 | `src/store/ObjectStore.ts` | 71ab6bc5603dcdbd2eac7fbfe5b43fee14215d6d04ab0f4a05da1820476b6fa1 | [TEST] ObjectStore.test.ts checks shared writes and digest validation |
 | `src/trust/ExecutionTrust.ts` | 9943f65a77c93b34b278c00dabf8d2ed8d5f5dd2ff7727de4967d3d3502b0d18 | [FV] Policy.lean checks write eligibility after claim verification |
 | `src/trust/TrustReceipt.ts` | 42db92ca391f11abf52977769b3a62eeffb7207a90b65a1658b4acd09dac4a16 | [ARG] Bind receipts to the verified checkout before accepting gates |
 | `src/wiki/WikiEngine.ts` | 9f6f33f30b143d8c1d657333fe1a013951f450501ef26aa36673896b77ed6400 | [ARG] Review exported data for secret and trust provenance before serialization |
 | `worker/FactoryHubDO.ts` | 315a189c270a33461afc9eaca0db2496bbb62d21becd9db69d1cdf806231009c | [ARG] Validate request authorization before durable state changes |
-| `worker/index.ts` | 06b789f3a51ef6e27e7addfe6e101029a361c703a03ea2fc9a708ba898f22dad | [ARG] Validate request authorization before durable state changes |
+| `worker/index.ts` | 2f8d8862a84a91342188e50304d2d1cbe44f6158a191cb1363b11e24da864f72 | [ARG] Validate request authorization before durable state changes |
 | `bin/smithers-ci.mjs` | 7a4e3d2fd021d92e1c131b661dc0337c8f3fa6d60c028d7b9e557e364d714c12 | [ARG] Delegate argv to CLI without adding credentials |
 | `scripts/check-package.mjs` | ef85a0a277f7c6d852eef8d5d3aec08ab007ae7d12b4f9394b13ba548b88485b | [ARG] Run child package commands only in isolated temporary consumers |
-| `scripts/generate-snapshot.ts` | 50ac6425382a964b84f4ce727bf121c14c690c2c1d56f2b395a4d63cfd523fc9 | [TEST] generate-snapshot.test.ts checks public snapshot provenance |
+| `scripts/generate-snapshot.ts` | e7cb1c547622894b3658a8b7906f207c676f4ad8a447815173884de10f6b8510 | [TEST] generate-snapshot.test.ts checks public snapshot provenance |
 | `scripts/mark-bin-executable.mjs` | 4ee722617947d1ac267196b24b7dee5e4a4de62e13b1219dc4f9464702b733bb | [ARG] Restrict generated writes to build outputs |
 | `app/src/App.tsx` | 268caac88c22f70f71376d8a851b12c6cae96d33e234c4e21b9db4400ba43834 | [ARG] Render public snapshot data without granting execution authority |
 | `app/src/components/FactoryBoardView.tsx` | 83b98e7b28962736e377f5df1cca225c99845797b418f8c1c5c0d880fdcb912e | [ARG] Render public snapshot data without granting execution authority |
@@ -41,7 +41,7 @@ Replay hashes files in a stable checkout. The component checks assume no concurr
 | `app/src/components/ReplayShowcaseCard.tsx` | 6bd6131d7a0439a350e4a8721c64e6cc2a90f67f944686cb76c13114101e58a7 | [ARG] Render public snapshot data without granting execution authority |
 | `app/src/components/WikiDiagram.tsx` | ea7f93f4a246b01e77cb4c3709b346244d356581d26215fb681330c16828d6ef | [ARG] Render public snapshot data without granting execution authority |
 | `app/src/components/WikiView.tsx` | 1273287dc79e3a0657d2be156d9c330cbd250d8b061dd58242f2de355becb05e | [ARG] Render public snapshot data without granting execution authority |
-| `app/src/data/FactorySnapshot.ts` | 97f306daf40e43a1886ae429873689fc1779e767ac2c5268a6536b9e98aa0599 | [ARG] Render public snapshot data without granting execution authority |
+| `app/src/data/FactorySnapshot.ts` | c614e12e50839d1953e0ba2b88b84ca24d11496bfc989179d4bf6b7887c11b14 | [ARG] Render public snapshot data without granting execution authority |
 | `app/src/main.tsx` | 4a681ce9bc5026034bbed79d383504cc388a63dae16174b1f75adb6065d0c9b8 | [TEST] audit-cli.test.ts checks ambient secret exclusion from reports |
 | `.github/workflows/ci.yml` | e1d2007d72bda248a569c7976b305fa2a1955b09a01493e83d123f3acc58e86a | [ARG] Check trigger scope, checkout credentials and secret availability |
 | `.github/workflows/fuzz.yml` | 5b8de6d24b4af19835f3b0727e52867c33d38553d240ddb8480f060404799652 | [ARG] Check trigger scope, checkout credentials and secret availability |

@@ -121,6 +121,7 @@ export async function runCli(
         "  smithers-ci wiki check                             Verify Obsidian wiki links and diagrams",
         "  smithers-ci home check                             Validate .smithers/home.json against Home.read bounds",
         "  smithers-ci history verify                         Verify Mythical History linear stack and export manifest",
+        "  smithers-ci mcp [--stdio]                          Run local stdio MCP server (all 21 tools over stdin/stdout JSON-RPC 2.0)",
         "  smithers-ci mcp serve [--port <port>] [--mint-bootstrap] [--subject <id>]",
         "                                                     Run local Streamable HTTP Cloud MCP server",
         "  smithers-ci store stats                            Inspect shared object store statistics"
@@ -578,6 +579,11 @@ export async function runCli(
     return 0
   }
 
+  if (cmd === "mcp" && (sub === undefined || sub === "--stdio")) {
+    await runMcpStdioServer({ repoRoot })
+    return 0
+  }
+
   if (cmd === "mcp" && sub === "serve") {
     const portFlag = readFlag(argv, "--port")
     if (portFlag.state === "missing_value") {
@@ -791,4 +797,137 @@ export async function startLocalMcpHttpServer(options: {
     factory,
     close: () => new Promise<void>((resolveClose) => server.close(() => resolveClose()))
   }
+}
+
+export async function runMcpStdioServer(options: {
+  readonly repoRoot: string
+  readonly commitSha?: string
+  readonly input?: NodeJS.ReadableStream
+  readonly output?: NodeJS.WritableStream
+}): Promise<void> {
+  const input = options.input ?? process.stdin
+  const output = options.output ?? process.stdout
+  const checkout = resolveCheckoutIdentity(options.repoRoot)
+  const commitSha = options.commitSha ?? checkout.commitSha
+  const baseUrl = "stdio://smithers-ci"
+  const store = new SharedObjectStore({ rootDir: join(options.repoRoot, ".smithers", "object-store") })
+  const factory = new FactoryState("smithersai/smithers-ci")
+  const history = loadHistory(options.repoRoot)
+  const tokens = new OneTimeTokenStore({ baseUrl })
+  const mcp = new SmithersCloudMcpServer({
+    repoRoot: options.repoRoot,
+    repository: "smithersai/smithers-ci",
+    baseUrl,
+    commitSha,
+    store,
+    tokens,
+    factory,
+    history
+  })
+
+  let framing: "ndjson" | "content-length" = "ndjson"
+  let buf: Buffer = Buffer.alloc(0)
+
+  const writeResponse = (msg: Record<string, unknown>): void => {
+    const json = JSON.stringify(msg)
+    if (framing === "content-length") {
+      const len = Buffer.byteLength(json, "utf8")
+      output.write(`Content-Length: ${len}\r\n\r\n${json}`)
+    } else {
+      output.write(`${json}\n`)
+    }
+  }
+
+  const handleRawFrame = (raw: string): void => {
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(raw)
+    } catch {
+      writeResponse({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } })
+      return
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      writeResponse({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid Request" } })
+      return
+    }
+    const req = parsed as Record<string, unknown>
+    // JSON-RPC 2.0 notifications omit `id` and must not receive a response.
+    if (!Object.prototype.hasOwnProperty.call(req, "id") || req.id === undefined) {
+      return
+    }
+    const answer = mcp.handleRpc(req as unknown as JsonRpcRequest, null)
+    writeResponse(answer as unknown as Record<string, unknown>)
+  }
+
+  const drain = (): void => {
+    while (buf.length > 0) {
+      let start = 0
+      while (start < buf.length && (buf[start] === 0x0a || buf[start] === 0x0d)) {
+        start += 1
+      }
+      if (start > 0) {
+        buf = buf.subarray(start)
+        if (buf.length === 0) return
+      }
+
+      const prefix = buf.subarray(0, Math.min(32, buf.length)).toString("ascii")
+      if (/^Content-Length:/i.test(prefix)) {
+        const sep = buf.indexOf("\r\n\r\n")
+        if (sep === -1) return
+        const header = buf.subarray(0, sep).toString("ascii")
+        const match = /Content-Length:\s*(\d+)/i.exec(header)
+        if (!match) {
+          buf = buf.subarray(sep + 4)
+          writeResponse({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Invalid Content-Length header" } })
+          continue
+        }
+        const len = Number.parseInt(match[1]!, 10)
+        if (!Number.isSafeInteger(len) || len < 0 || len > MAX_LOCAL_HTTP_BODY) {
+          buf = Buffer.alloc(0)
+          writeResponse({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Content-Length exceeds limit" } })
+          return
+        }
+        const end = sep + 4 + len
+        if (buf.length < end) return
+        framing = "content-length"
+        const body = buf.subarray(sep + 4, end).toString("utf8")
+        buf = buf.subarray(end)
+        handleRawFrame(body)
+        continue
+      }
+
+      const nl = buf.indexOf(0x0a)
+      if (nl === -1) return
+      const line = buf.subarray(0, nl).toString("utf8").trim()
+      buf = buf.subarray(nl + 1)
+      if (line.length > 0) {
+        handleRawFrame(line)
+      }
+    }
+  }
+
+  await new Promise<void>((resolveDone) => {
+    input.on("data", (chunk: Buffer | string) => {
+      const piece = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, "utf8")
+      if (buf.length + piece.length > MAX_LOCAL_HTTP_BODY) {
+        buf = Buffer.alloc(0)
+        writeResponse({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Request exceeds maximum size" } })
+        return
+      }
+      buf = buf.length === 0 ? piece : Buffer.concat([buf, piece])
+      drain()
+    })
+    input.on("end", () => {
+      if (buf.length > 0) {
+        const trailing = buf.toString("utf8").trim()
+        buf = Buffer.alloc(0)
+        if (trailing.length > 0) handleRawFrame(trailing)
+      }
+      resolveDone()
+    })
+    input.on("close", () => resolveDone())
+    if (typeof input.resume === "function") {
+      input.resume()
+    }
+  })
 }

@@ -1,7 +1,7 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
-import type { FactorySnapshot } from "../app/src/data/FactorySnapshot.ts"
+import type { FactorySnapshot, SkillDocument } from "../app/src/data/FactorySnapshot.ts"
 import { runBackpressureAudit } from "../src/audit/AuditEngine.ts"
 import { createExampleTrustedAuditReport } from "../src/audit/ExampleAudit.ts"
 import { renderLighthouseHtml } from "../src/audit/LighthouseHtml.ts"
@@ -84,6 +84,29 @@ const historySeq = new MythicalHistorySequencer(
 )
 const factory = new FactoryState(checkout.repository)
 
+const skills: SkillDocument[] = []
+const skillsRoot = join(repoRoot, "skills")
+if (existsSync(skillsRoot)) {
+  for (const entry of readdirSync(skillsRoot, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    if (!entry.isDirectory()) continue
+    const skillPath = join(skillsRoot, entry.name, "SKILL.md")
+    if (existsSync(skillPath)) {
+      skills.push({
+        name: entry.name,
+        path: `skills/${entry.name}/SKILL.md`,
+        markdown: readFileSync(skillPath, "utf8")
+      })
+    }
+  }
+}
+if (!skills.some((s) => s.name === "smithers-ci") && existsSync(join(repoRoot, "SKILL.md"))) {
+  skills.unshift({
+    name: "smithers-ci",
+    path: "SKILL.md",
+    markdown: readFileSync(join(repoRoot, "SKILL.md"), "utf8")
+  })
+}
+
 // Every output of this script is ignored by version control (see .gitignore).
 // Writing a tracked file here would change the working copy, and the next
 // audit would then report a new, dirty revision instead of the source commit.
@@ -110,6 +133,7 @@ const snapshot: FactorySnapshot = {
   history: historySeq.snapshot(),
   historyManifest: historySeq.exportManifest(),
   mcpTools: MCP_TOOLS,
+  skills,
   personOnlyActions: PERSON_ONLY_ACTIONS,
   rootInputTracing: ROOT_INPUT_TRACING_TABLE
 }

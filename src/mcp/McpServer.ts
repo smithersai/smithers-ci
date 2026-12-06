@@ -471,6 +471,14 @@ export class SmithersCloudMcpServer {
       }
     }
 
+    if (request.method === "ping") {
+      return {
+        jsonrpc: "2.0",
+        id,
+        result: {}
+      }
+    }
+
     if (request.method === "tools/list") {
       return {
         jsonrpc: "2.0",

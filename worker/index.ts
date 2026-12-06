@@ -58,6 +58,14 @@ function renderLlmsTxt(origin: string): string {
     "",
     "> Fast kernel-recorded incremental CI, Lighthouse backpressure audits, Cloud MCP, Obsidian Wiki, and Mythical History built publicly on Smithers Cloud.",
     "",
+    "## Agent Skills & MCP",
+    "",
+    `- [Unified Agent Skill (SKILL.md)](${origin}/SKILL.md): Complete Agent Skill & MCP guide (\`npx skills add smithersai/smithers-ci\`).`,
+    `- [Smithers CI 10x Skill](${origin}/skills/smithers-ci-10x/SKILL.md): 7-layer CI acceleration playbook targeting 10x+ speedup.`,
+    `- [Smithers CI Review Gates Skill](${origin}/skills/smithers-ci-review-gates/SKILL.md): Turn recurring code review catches into fast cached CI gates.`,
+    `- Remote Streamable HTTP MCP: \`${origin}/mcp\` and \`${origin}/smithersai/smithers-ci/mcp\` (21 tools; public reads anonymous, writes via single-use \`smo_\` PKCE exchange).`,
+    "- Local Stdio MCP: `bunx smithers-ci mcp` (all 21 tools over stdin/stdout JSON-RPC 2.0).",
+    "",
     "## Wiki & Architecture",
     ""
   ]
@@ -66,6 +74,11 @@ function renderLlmsTxt(origin: string): string {
   }
   lines.push("")
   return lines.join("\n")
+}
+
+function findSkillMarkdown(name: string): string | null {
+  const skill = FACTORY_SNAPSHOT.skills.find((s) => s.name === name)
+  return skill ? skill.markdown : null
 }
 
 function renderWikiMarkdown(slug: string, origin: string): string | null {
@@ -162,6 +175,39 @@ export default {
         status: 200,
         headers: {
           "content-type": "text/plain; charset=utf-8",
+          "cache-control": "public, max-age=300",
+          "access-control-allow-origin": "*",
+          "x-content-type-options": "nosniff"
+        }
+      })
+    }
+
+    if (isGetOrHead && (url.pathname === "/SKILL.md" || url.pathname === "/skill.md")) {
+      const md = findSkillMarkdown("smithers-ci")
+      if (!md) {
+        return new Response("Not Found\n", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } })
+      }
+      return new Response(request.method === "HEAD" ? null : md, {
+        status: 200,
+        headers: {
+          "content-type": "text/markdown; charset=utf-8",
+          "cache-control": "public, max-age=300",
+          "access-control-allow-origin": "*",
+          "x-content-type-options": "nosniff"
+        }
+      })
+    }
+
+    const skillMatch = /^\/skills\/([a-z0-9-]+)\/skill\.md$/i.exec(url.pathname)
+    if (isGetOrHead && skillMatch) {
+      const md = findSkillMarkdown(skillMatch[1]!.toLowerCase())
+      if (!md) {
+        return new Response("Not Found\n", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } })
+      }
+      return new Response(request.method === "HEAD" ? null : md, {
+        status: 200,
+        headers: {
+          "content-type": "text/markdown; charset=utf-8",
           "cache-control": "public, max-age=300",
           "access-control-allow-origin": "*",
           "x-content-type-options": "nosniff"

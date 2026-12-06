@@ -184,11 +184,31 @@ describe("Cloudflare Worker + FactoryHubDO (Factory UI + Live Cloud MCP + One-Ti
     })
     expect(missingAsset.status).toBe(404)
 
-    // /llms.txt and /wiki/:slug.md serve clean Markdown for smithers.sh Docs integration
+    // /llms.txt, /SKILL.md, /skills/:name/SKILL.md, and /wiki/:slug.md serve clean Markdown
     const llms = await worker.fetch(new Request("https://smithers.sh/llms.txt"), {})
     expect(llms.status).toBe(200)
     const llmsText = await llms.text()
     expect(llmsText).toContain("/wiki/trust-and-isolation.md")
+    expect(llmsText).toContain("/SKILL.md")
+    expect(llmsText).toContain("/skills/smithers-ci-10x/SKILL.md")
+    expect(llmsText).toContain("/skills/smithers-ci-review-gates/SKILL.md")
+
+    for (const skillPath of [
+      "/SKILL.md",
+      "/skill.md",
+      "/skills/smithers-ci/SKILL.md",
+      "/skills/smithers-ci-10x/SKILL.md",
+      "/skills/smithers-ci-review-gates/SKILL.md"
+    ]) {
+      const skillRes = await worker.fetch(new Request(`https://smithers.sh${skillPath}`), {})
+      expect(skillRes.status, skillPath).toBe(200)
+      expect(skillRes.headers.get("content-type")).toContain("text/markdown")
+      const text = await skillRes.text()
+      expect(text.startsWith("---\n")).toBe(true)
+    }
+
+    const missingSkill = await worker.fetch(new Request("https://smithers.sh/skills/does-not-exist/SKILL.md"), {})
+    expect(missingSkill.status).toBe(404)
 
     const wikiMd = await worker.fetch(new Request("https://smithers.sh/wiki/trust-and-isolation.md"), {})
     expect(wikiMd.status).toBe(200)

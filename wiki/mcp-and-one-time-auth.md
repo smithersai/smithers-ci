@@ -17,7 +17,11 @@ sequenceDiagram
   Sandbox->>MCP: POST /mcp (Bearer sms_...) -> artifacts, todos, issues, prs, changesets
 ```
 
-Every coding agent (Claude Code, Codex, Antigravity, Cursor) interacts with `smithers-ci` through our public Streamable HTTP MCP server at `https://smithers.sh/smithersai/smithers-ci/mcp`.
+Every coding agent (Claude Code, Codex, Antigravity, Cursor) can interact with `smithers-ci` in three ways:
+
+1. **Agent Skills (raw Markdown):** Install all three skills (`smithers-ci`, `smithers-ci-10x`, `smithers-ci-review-gates`) via `npx skills add smithersai/smithers-ci`, or fetch directly from the Factory Worker at `/SKILL.md`, `/skills/smithers-ci/SKILL.md`, `/skills/smithers-ci-10x/SKILL.md`, and `/skills/smithers-ci-review-gates/SKILL.md`.
+2. **Local Stdio MCP (`bunx smithers-ci mcp`):** Zero-HTTP-port JSON-RPC 2.0 server over stdin/stdout exposing all 21 tools directly against the current repository (`repo_tree`, `repo_read_file`, `ci_init_plan`, live `audit_run`, wiki, history, and trust policy).
+3. **Remote Streamable HTTP MCP:** Public endpoint at `https://smithers.sh/smithersai/smithers-ci/mcp` and `https://smithers-ci-factory.willcory10.workers.dev/mcp` (or locally via `bunx smithers-ci mcp serve --port 7440`).
 
 ## One-Time-Use Authentication for Sandboxes
 

@@ -13,6 +13,12 @@ import type { ArtifactMetadata, StoreStats } from "../../../src/store/ObjectStor
 import type { PersonOnlyAction, RootInputTraceRow } from "../../../src/trust/ExecutionTrust.ts"
 import type { WikiGraph } from "../../../src/wiki/WikiEngine.ts"
 
+export interface SkillDocument {
+  readonly name: string
+  readonly path: string
+  readonly markdown: string
+}
+
 export interface FactorySnapshot {
   readonly generatedAt: string
   readonly repository: string
@@ -39,6 +45,7 @@ export interface FactorySnapshot {
   readonly history: MythicalHistorySnapshot
   readonly historyManifest: HistoryExportManifest
   readonly mcpTools: ReadonlyArray<McpToolDefinition>
+  readonly skills: ReadonlyArray<SkillDocument>
   readonly personOnlyActions: ReadonlyArray<PersonOnlyAction>
   readonly rootInputTracing: ReadonlyArray<RootInputTraceRow>
 }

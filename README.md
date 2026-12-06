@@ -24,6 +24,48 @@ Smithers CI is the general-purpose incremental CI, replay, and backpressure laye
 - **VibeLang ([vibelang.sh](https://vibelang.sh), `smithersai/vibelang`) & Hub ([`smithersai/hub`](https://github.com/smithersai/hub)):** Power the domain language layer for `.vibe` workflows and the Layer 1 content-addressed VCS and sandbox storage substrate underneath Smithers Cloud.
 - **Real-world public factories:** Used across general-purpose and systems repositories including [`smithersai/smithers-ci-example`](https://github.com/smithersai/smithers-ci-example) (measured 4.4x faster docs-only replay with 0 mismatches), [`smithersai/vibelang`](https://github.com/smithersai/vibelang), and public production factories such as [`evmts/guillotine`](https://github.com/evmts/guillotine), [`evmts/zevm`](https://github.com/evmts/zevm), and [`evmts/voltaire`](https://github.com/evmts/voltaire).
 
+## Use Purely as an Agent Skill or MCP Server
+
+You can use Smithers CI directly from Claude Code, Codex CLI, Cursor, or Antigravity as plain Markdown **Agent Skills** or over **local stdio / remote Streamable HTTP MCP** (all 21 tools):
+
+### Install the Agent Skills
+
+```sh
+# Install all 3 skills (smithers-ci, smithers-ci-10x, smithers-ci-review-gates)
+npx skills add smithersai/smithers-ci
+
+# Or fetch raw Markdown directly from the live Factory Worker
+curl -fsSL https://smithers-ci-factory.willcory10.workers.dev/SKILL.md
+curl -fsSL https://smithers-ci-factory.willcory10.workers.dev/skills/smithers-ci-10x/SKILL.md
+curl -fsSL https://smithers-ci-factory.willcory10.workers.dev/skills/smithers-ci-review-gates/SKILL.md
+```
+
+### Connect Local Stdio MCP (`bunx smithers-ci mcp`)
+
+Run all 21 tools over stdin/stdout JSON-RPC 2.0 in any local repository with zero HTTP server (`repo_tree`, `repo_read_file`, `ci_init_plan`, live `audit_run`, wiki, history, trust policy):
+
+- **Claude Code:** `claude mcp add smithers-ci -- bunx smithers-ci mcp`
+- **Codex CLI:** `codex mcp add smithers-ci -- bunx smithers-ci mcp`
+- **Cursor (`.cursor/mcp.json`) / Antigravity (`mcp_config.json`):**
+  ```json
+  {
+    "mcpServers": {
+      "smithers-ci": {
+        "command": "bunx",
+        "args": ["smithers-ci", "mcp"]
+      }
+    }
+  }
+  ```
+
+### Connect Remote Streamable HTTP MCP
+
+- **Factory Worker endpoint:** `https://smithers-ci-factory.willcory10.workers.dev/mcp` (and `/smithersai/smithers-ci/mcp`)
+- **Claude Code:** `claude mcp add --transport http smithers-ci https://smithers-ci-factory.willcory10.workers.dev/mcp`
+- **Codex CLI:** `codex mcp add smithers-ci --url https://smithers-ci-factory.willcory10.workers.dev/mcp`
+
+See [`SKILL.md`](./SKILL.md) for the complete 21-tool catalog, `smo_` PKCE auth flow, and person-only boundaries.
+
 ## Quickstart
 
 ```sh
