@@ -1,0 +1,7 @@
+name = "verification"
+defaultTargets = ["Oracle"]
+[[lean_lib]]
+name = "Policy"
+[[lean_exe]]
+name = "Oracle"
+root = "Main"

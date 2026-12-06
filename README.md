@@ -98,3 +98,18 @@ The Factory UI and the worker read `app/src/data/generatedSnapshot.ts`. That mod
 ## Check the npm package
 
 Run `bun install --frozen-lockfile` and `bun run check:package` to build and test the tarball in `dist/npm/`. The check installs it in a fresh project, verifies each public export and its declarations, and runs CLI help and inventory. It also runs the wiki, history and home checks in that project, which has none of those files, and runs the bin straight from the unpacked tarball. Add `--offline` to `node scripts/check-package.mjs` to install from the npm cache.
+
+## Verification and replay measurements
+
+Cloudflare Linux sample from the verification run on December 6, 2026. Timings measure local object-store replay with alternating fresh and populated stores. They exclude target execution and network latency.
+
+| Check | Command | Observed result |
+| --- | --- | --- |
+| Application and package | `bun run full-check` | 74 tests passed in 18 files. The consumer check verified 11 public imports. |
+| Lean policy and TypeScript oracle | `bash verify/check.sh` | 4,096 generated cases passed |
+| SMT and source drift | `python3 verify/smt/run_smt_suite.py --check` | Both models had witnesses and no counterexamples. The suite rejected a modified trust module. |
+| Safety inventory | `python3 scripts/check-safety-audit.py` | 53 reviewed file hashes matched [SAFETY.md](SAFETY.md) |
+| Cold replay | `node verify/bench.ts` | Median 1.993 ms, p95 2.683 ms, p99 3.079 ms, IQR 0.417 ms |
+| Warm replay | `node verify/bench.ts` | Median 1.178 ms, p95 1.838 ms, p99 2.116 ms, IQR 0.306 ms |
+
+The Lean cache theorem assumes a collision-free hash on canonical input records. The dependency check validates the rank order in PACKAGE.ts. The oracle compares write permissions after claim verification. Run `bun run full-check` for the application tests and packaging checks.

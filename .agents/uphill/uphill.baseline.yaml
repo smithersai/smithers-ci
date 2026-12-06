@@ -1,0 +1,5 @@
+safety:
+  audit:
+    "*": { baseline: pass }
+  dag:
+    "*": { baseline: pass }

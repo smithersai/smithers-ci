@@ -193,3 +193,17 @@ describe("ReplayEngine (content-addressed incremental replay with trust isolatio
     expect(report.targets[0]?.mismatch).toBe(true)
   })
 })
+
+it("confines explicitly named inputs below linked directories", () => {
+  const parent = makeTempDir("replay-boundary-")
+  const repo = join(parent, "repo")
+  mkdirSync(repo)
+  writeFileSync(join(parent, "private"), "outside")
+  symlinkSync(parent, join(repo, "link"))
+  const key = (path: string) => computeTargetActionKey(repo, {
+    id: "boundary", category: "security", label: "boundary", simulatedColdMs: 1, inputGlobs: [path]
+  })
+  expect(key("link/private").inputFileCount).toBe(0)
+  expect(() => key("../private")).toThrow(/inside repository/)
+  expect(() => key(parent)).toThrow(/inside repository/)
+})

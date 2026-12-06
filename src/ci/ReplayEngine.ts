@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs"
-import { join, relative, resolve } from "node:path"
+import { isAbsolute, join, relative, resolve, sep } from "node:path"
 import { SharedObjectStore } from "../store/ObjectStore.ts"
 import {
   type TrustTier,
@@ -139,7 +139,16 @@ function collectInputFiles(repoRoot: string, paths: ReadonlyArray<string>): stri
     }
   }
   for (const rel of paths) {
-    walk(join(repoRoot, rel))
+    const parts = sep === "/" ? rel.split("/") : rel.split(/[\\/]/)
+    if (isAbsolute(rel) || parts.includes("..")) throw new Error("Replay input must stay inside repository")
+    // A direct declaration can start below a symlink, bypassing walk's leaf check.
+    let current = repoRoot
+    for (const [index, part] of parts.entries()) {
+      current = join(current, part)
+      const st = lstatSync(current, { throwIfNoEntry: false })
+      if (!st || st.isSymbolicLink()) break
+      if (index === parts.length - 1) walk(current)
+    }
   }
   return Array.from(found).sort()
 }

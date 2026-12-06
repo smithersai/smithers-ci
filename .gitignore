@@ -18,3 +18,4 @@ app/public/llms.txt
 formal/.lake/
 *.log
 .DS_Store
+verify/lean/.lake/

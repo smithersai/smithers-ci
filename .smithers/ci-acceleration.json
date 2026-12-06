@@ -36,6 +36,38 @@
     "workspaceIndicators": [],
     "workflows": [
       {
+        "file": "ci.yml",
+        "name": "ci",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "handlesUntrustedPrs": true,
+        "jobsCount": 1,
+        "stepsCount": 5,
+        "hasConcurrencyCancel": true,
+        "splitCandidates": [
+          "fast-check + medium-check + build:ui"
+        ],
+        "securityFindings": []
+      },
+      {
+        "file": "fuzz.yml",
+        "name": "fuzz",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "handlesUntrustedPrs": true,
+        "jobsCount": 1,
+        "stepsCount": 4,
+        "hasConcurrencyCancel": true,
+        "splitCandidates": [
+          "test-shards"
+        ],
+        "securityFindings": []
+      },
+      {
         "file": "smithers-mirror-release.yml",
         "name": "Smithers Mirror -> Trusted Audit, Docs Publish & Release",
         "triggers": [
@@ -63,10 +95,38 @@
         "hasConcurrencyCancel": true,
         "splitCandidates": [],
         "securityFindings": []
+      },
+      {
+        "file": "uphill.yml",
+        "name": "uphill",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "handlesUntrustedPrs": true,
+        "jobsCount": 1,
+        "stepsCount": 3,
+        "hasConcurrencyCancel": true,
+        "splitCandidates": [],
+        "securityFindings": []
+      },
+      {
+        "file": "verify.yml",
+        "name": "verify",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "handlesUntrustedPrs": true,
+        "jobsCount": 1,
+        "stepsCount": 5,
+        "hasConcurrencyCancel": true,
+        "splitCandidates": [],
+        "securityFindings": []
       }
     ],
-    "totalWorkflowJobs": 4,
-    "totalWorkflowSteps": 23,
+    "totalWorkflowJobs": 8,
+    "totalWorkflowSteps": 40,
     "totalSecurityFindings": 0,
     "workflowsMissingConcurrency": [],
     "tsconfigStrict": true,
@@ -97,7 +157,7 @@
       "title": "Split monolithic steps into granular targets and eliminate import cycles",
       "expectedImpact": "3x to 15x on single-package and leaf-file edits",
       "approvalMode": "automatic_safe",
-      "appliesBecause": "Detected coarse workflow split candidates (fast-check + medium-check + build:ui) that re-execute broad suites on narrow edits.",
+      "appliesBecause": "Detected coarse workflow split candidates (fast-check + medium-check + build:ui, test-shards) that re-execute broad suites on narrow edits.",
       "actions": [
         "Stratify fast-check (seconds), medium-check (< 60s), and full-check (merge/release) targets in PACKAGE.ts.",
         "Map the folder/package import graph and enforce an automated import-cycle check with a shrinking allowlist down to 0 cycles.",
@@ -168,7 +228,7 @@
       "gateMechanism": "`smithers-ci inventory` static workflow trust-boundary audit + `.smithers/flows/ci-verify/flow.mdx`.",
       "statusInRepo": "enforced_by_init",
       "evidence": [
-        "Verified 2 GitHub workflow(s) (4 jobs) with 0 untrusted secret or persist-credentials findings."
+        "Verified 6 GitHub workflow(s) (8 jobs) with 0 untrusted secret or persist-credentials findings."
       ],
       "estimatedCachedCost": "< 50ms",
       "falsePositiveGuard": "Pure deterministic static parse of workflow triggers, secret references, and checkout flags with exact file:job diagnostics."

@@ -1,0 +1,8 @@
+safety:
+  title: Execution safety
+  description: Check source inventory and dependency order.
+  run: bash .uphill/measure.sh
+  audit:
+    description: Review every change to an inventoried production file.
+  dag:
+    description: Keep each dependency below its consumer in the verified rank order.
