@@ -31,4 +31,11 @@ Every part of this repository runs publicly on Smithers Cloud at `smithers.sh/sm
 - [[lighthouse-backpressure]] explains the six-category 0 to 100 Lighthouse backpressure audit report.
 - [[mcp-and-one-time-auth]] details the Cloud MCP server, OAuth 2.1 PKCE discovery, and single-use `smo_` sandbox tokens.
 - [[release-and-mirror]] covers automated releases, docs publishing, and wiki refreshes triggered when Smithers Cloud merges to GitHub.
-- [[formal-verification]] summarizes our 387 Lean 4 theorems, differential fuzzing, and adversarial test suites.
+- [[formal-verification]] summarizes our 387 Lean 4 theorems (including 26 in-repo trigger-isolation proofs in `formal/SmithersCiFormal.lean`), differential fuzzing, and adversarial test suites.
+
+## Smithers Ecosystem
+
+- **Smithers (`https://smithers.sh`, `smithersai/smithers`):** Core durable TypeScript and VibeLang workflow engine, build-system caching (`smthrs`), approvals, and Cloud MCP.
+- **Smithers Action (`smithersai/action`):** Official GitHub Action delegating GitHub CI jobs to Smithers Cloud and mirroring verified verdicts.
+- **VibeLang (`https://vibelang.sh`, `smithersai/vibelang`):** Domain language compiler on TypeScript and Effect powering VibeLang durable flows.
+- **Hub (`smithersai/hub`):** Platform-agnostic Layer 1 CitC VCS Hub for content-addressed storage, stacked changesets, and O(1) sandbox forks.

@@ -14,7 +14,7 @@ flowchart LR
   D --> E["5. Verify 0 Mismatches + Speedup Report"]
 ```
 
-Before adopting Smithers CI, a team runs `bunx smithers-ci --commits 4` on their existing repository. Nothing in the working tree is modified. Smithers CI replays real historical commits side by side in baseline mode and incremental cached mode, then prints exact wall time, CPU time, and mismatch counts.
+Before adopting Smithers CI, a team can inspect its existing workflows with `bunx smithers-ci inventory` and run content-addressed incremental replay with `bunx smithers-ci replay` (`bun run replay` or `bun run replay:untrusted` in this repository) without mutating source files. Smithers CI audits workflow trigger isolation, computes deterministic action keys, compares cached verdicts against clean execution, and reports cache hit rates, wall time, and mismatch counts.
 
 ## Measured Real-World Proof
 

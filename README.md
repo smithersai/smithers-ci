@@ -15,6 +15,15 @@ Fast kernel-recorded incremental CI, Lighthouse backpressure audits, authenticat
         trusted/<sha>/ + Auto Release                          untrusted/<actor>/<sha>/
 ```
 
+## How Smithers CI fits in the Smithers ecosystem
+
+Smithers CI is the general-purpose incremental CI, replay, and backpressure layer of the [Smithers ecosystem](https://smithers.sh) (`smithersai/*`):
+
+- **Smithers ([smithers.sh](https://smithers.sh), `smithersai/smithers`):** Core durable TypeScript and VibeLang workflow engine, build-system cache graph (`smthrs` CLI, `WORKSPACE.ts`, `PACKAGE.ts`), approvals, and Cloud MCP. Smithers CI decomposes existing GitHub Actions workflows into cached Smithers targets and grades every commit with a Lighthouse backpressure report.
+- **Smithers Action ([`smithersai/action`](https://github.com/smithersai/action)):** Official GitHub Action that delegates GitHub CI jobs to Smithers Cloud workflows and mirrors verified run verdicts back into GitHub status checks.
+- **VibeLang ([vibelang.sh](https://vibelang.sh), `smithersai/vibelang`) & Hub ([`smithersai/hub`](https://github.com/smithersai/hub)):** Power the domain language layer for `.vibe` workflows and the Layer 1 content-addressed VCS and sandbox storage substrate underneath Smithers Cloud.
+- **Real-world public factories:** Used across general-purpose and systems repositories including [`smithersai/smithers-ci-example`](https://github.com/smithersai/smithers-ci-example) (measured 4.4x faster docs-only replay with 0 mismatches), [`smithersai/vibelang`](https://github.com/smithersai/vibelang), and public production factories such as [`evmts/guillotine`](https://github.com/evmts/guillotine), [`evmts/zevm`](https://github.com/evmts/zevm), and [`evmts/voltaire`](https://github.com/evmts/voltaire).
+
 ## Quickstart
 
 ```sh
@@ -31,6 +40,10 @@ bun run fast-check
 # Verify initialized skills, workflows, and acceleration plan
 bun run init:check
 
+# Inventory GitHub Actions workflows and run incremental replay
+bun run inventory
+bun run replay
+
 # Run the 6-category Lighthouse backpressure audit
 bun run audit
 
@@ -41,8 +54,8 @@ bun run audit:untrusted
 bun run bench -- --smoke
 bun run bench
 
-# Verify the Lean 4 formal specification (0 sorry, 0 custom axioms)
-cd formal && lake build
+# Verify the Lean 4 formal specification (26 in-repo theorems, 0 sorry, 0 custom axioms)
+bun run formal:check
 
 # Mint a single-use sandbox token
 bunx smithers-ci auth mint \
@@ -69,7 +82,7 @@ The Factory UI and the worker read `app/src/data/generatedSnapshot.ts`. That mod
 - **Authenticated Cloud MCP & One-Time Sandbox Auth (`src/auth/OneTimeToken.ts` + `src/mcp/McpServer.ts`):** Exposes 21 Streamable HTTP MCP tools for 10x CI init planning, artifacts, TODOs, issues, PRs, stacked changesets, wiki, and mythical history. Mints single-use `smo_` tokens stored strictly as SHA-256 digests with PKCE S256 and hard person-only boundaries.
 - **Personalized Coding Factory UI (`app/` + `.smithers/home.json`):** Tailored as a product manager for Maintainers, Contributors (anyone with at least 1 contribution), and Viewers.
 - **Obsidian Wiki & Mythical History (`wiki/` + `history/`):** Ten visual-first wiki pages with verified backlinks plus a deterministic linear Mythical History folding real commits.
-- **Lean 4 Formal Verification (`formal/SmithersCiFormal.lean`):** Machine-checked Lean 4.32.0 proofs (`cd formal && lake build`, zero `sorry`, zero custom axioms) proving untrusted pull-request trigger isolation (no privileged secrets or cache-write grants on `pull_request` / `pull_request_target`, universal `persist-credentials: false` on every `actions/checkout` step, and fail-closed `ExecutionTrust` downgrade).
+- **Lean 4 Formal Verification (`formal/SmithersCiFormal.lean`):** 26 machine-checked Lean 4.32.0 theorems (`bun run formal:check` / `cd formal && lake build`, zero `sorry`, zero custom axioms) proving untrusted pull-request trigger isolation (no privileged secrets or cache-write grants on `pull_request` / `pull_request_target`, universal `persist-credentials: false` on every `actions/checkout` step, and fail-closed `ExecutionTrust` downgrade).
 - **Reproducible Benchmarks (`bench/run.ts`):** Measures `WorkflowInventory` YAML parsing and security auditing, content-addressed cache-key hashing and CAS verification, warm incremental replay diffing, and `FactoryHubDO` `wiki_search` throughput with warmup, p50/p95/p99 latency, and ops/sec (`bun run bench`, `bun run bench -- --smoke`, `bun run bench -- --json`).
 
 ## Documentation
