@@ -37,6 +37,13 @@ bun run audit
 # Run an untrusted community preview (isolated)
 bun run audit:untrusted
 
+# Run performance benchmarks (warmup + p50/p95/p99 + ops/sec)
+bun run bench -- --smoke
+bun run bench
+
+# Verify the Lean 4 formal specification (0 sorry, 0 custom axioms)
+cd formal && lake build
+
 # Mint a single-use sandbox token
 bunx smithers-ci auth mint \
   --subject sandbox:cfbox-01 \
@@ -62,6 +69,8 @@ The Factory UI and the worker read `app/src/data/generatedSnapshot.ts`. That mod
 - **Authenticated Cloud MCP & One-Time Sandbox Auth (`src/auth/OneTimeToken.ts` + `src/mcp/McpServer.ts`):** Exposes 21 Streamable HTTP MCP tools for 10x CI init planning, artifacts, TODOs, issues, PRs, stacked changesets, wiki, and mythical history. Mints single-use `smo_` tokens stored strictly as SHA-256 digests with PKCE S256 and hard person-only boundaries.
 - **Personalized Coding Factory UI (`app/` + `.smithers/home.json`):** Tailored as a product manager for Maintainers, Contributors (anyone with at least 1 contribution), and Viewers.
 - **Obsidian Wiki & Mythical History (`wiki/` + `history/`):** Ten visual-first wiki pages with verified backlinks plus a deterministic linear Mythical History folding real commits.
+- **Lean 4 Formal Verification (`formal/SmithersCiFormal.lean`):** Machine-checked Lean 4.32.0 proofs (`cd formal && lake build`, zero `sorry`, zero custom axioms) proving untrusted pull-request trigger isolation (no privileged secrets or cache-write grants on `pull_request` / `pull_request_target`, universal `persist-credentials: false` on every `actions/checkout` step, and fail-closed `ExecutionTrust` downgrade).
+- **Reproducible Benchmarks (`bench/run.ts`):** Measures `WorkflowInventory` YAML parsing and security auditing, content-addressed cache-key hashing and CAS verification, warm incremental replay diffing, and `FactoryHubDO` `wiki_search` throughput with warmup, p50/p95/p99 latency, and ops/sec (`bun run bench`, `bun run bench -- --smoke`, `bun run bench -- --json`).
 
 ## Documentation
 

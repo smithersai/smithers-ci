@@ -8,7 +8,7 @@ export const Package = {
     typecheck: {
       kind: "check",
       command: "bun run typecheck",
-      inputs: ["tsconfig.json", "src/**/*.ts", "app/src/**/*.{ts,tsx}", "worker/**/*.ts", "scripts/**/*.ts"]
+      inputs: ["tsconfig.json", "src/**/*.ts", "bench/**/*.ts", "app/src/**/*.{ts,tsx}", "worker/**/*.ts", "scripts/**/*.ts"]
     },
     test: {
       kind: "test",
@@ -52,6 +52,16 @@ export const Package = {
       command: "bun run audit",
       deps: ["typecheck", "test", "initCheck", "wikiCheck", "homeCheck", "historyVerify"],
       outputs: [".smithers/reports/lighthouse-audit.json", ".smithers/reports/lighthouse-audit.html"]
+    },
+    benchSmoke: {
+      kind: "bench",
+      command: "bun run bench -- --smoke",
+      inputs: ["bench/**/*.ts", "src/ci/**/*.ts", "src/store/**/*.ts", "src/trust/**/*.ts", "worker/FactoryHubDO.ts", "scripts/generate-snapshot.ts"]
+    },
+    formalCheck: {
+      kind: "check",
+      command: "bun run formal:check",
+      inputs: ["formal/lean-toolchain", "formal/lakefile.toml", "formal/lake-manifest.json", "formal/**/*.lean"]
     },
     buildUi: {
       kind: "build",

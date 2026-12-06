@@ -23,6 +23,7 @@ Speed means nothing if a cache ever returns a stale pass or a trust boundary eve
 
 ## Verified Engineering Receipts
 
+- **In-repo Lean 4.32.0 trigger-isolation specification (`formal/SmithersCiFormal.lean`):** Verified directly via `cd formal && lake build` with 0 `sorry` and 0 custom axioms (`propext`, `Quot.sound` only). Proves that passing `WorkflowInventory` guarantees no privileged secrets or cache-write grants on untrusted PR triggers (`pull_request` / `pull_request_target`), requires `persist-credentials: false` on every `actions/checkout` step, preserves warm read-only cache access, and composes with fail-closed `ExecutionTrust` downgrade.
 - **Six Lean 4.32.0 packages:** `inventory`, `decompose`, `select_shard`, `generate_apply`, `report_replay`, and `observed_reads` across 51 `.lean` files totaling **387 machine-checked theorems with 0 `sorry`**.
 - **Differential fuzzing:** Approximately **55,685 differential queries** compare the live runtime directly against the Lean models, catching edge cases in YAML merge key quoting, glob ranges, ANSI stripping, and credential redaction.
 - **Three-round tri-model audit:** Every source module underwent 18 deep passes across Codex Astra, Claude Fable/Opus, and Gemini Neon, driving total findings down 81 percent from 441 to 82 and clearing all 7 P0 release blockers.

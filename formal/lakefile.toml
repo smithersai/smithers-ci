@@ -1,0 +1,6 @@
+name = "smithers_ci_formal"
+version = "0.1.0"
+defaultTargets = ["SmithersCiFormal"]
+
+[[lean_lib]]
+name = "SmithersCiFormal"

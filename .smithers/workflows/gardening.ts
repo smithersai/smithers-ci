@@ -16,6 +16,7 @@ const coreChecks = CiJob.make("core-checks", {
   steps: [
     { name: "install", run: "bun install --frozen-lockfile", timeoutSeconds: 300 },
     { name: "fast-check", run: "bun run fast-check", timeoutSeconds: 300 },
+    { name: "bench-smoke", run: "bun run bench -- --smoke", timeoutSeconds: 120 },
     { name: "workflow-inventory", run: "bun run inventory", timeoutSeconds: 120 }
   ]
 })

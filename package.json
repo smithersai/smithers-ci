@@ -95,6 +95,8 @@
     "home:check": "node --experimental-strip-types bin/smithers-ci.mjs home check",
     "history:verify": "node --experimental-strip-types bin/smithers-ci.mjs history verify",
     "snapshot:generate": "node --experimental-strip-types scripts/generate-snapshot.ts",
+    "bench": "node --experimental-strip-types bench/run.ts",
+    "formal:check": "cd formal && lake build",
     "mcp:serve": "node --experimental-strip-types bin/smithers-ci.mjs mcp serve",
     "dev:ui": "bun run snapshot:generate && vite --config app/vite.config.ts",
     "build:ui": "bun run snapshot:generate && vite build --config app/vite.config.ts",

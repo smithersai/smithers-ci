@@ -15,5 +15,6 @@ app/public/llms.txt
 .flows/
 .wrangler/
 .alchemy/
+formal/.lake/
 *.log
 .DS_Store

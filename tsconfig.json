@@ -18,6 +18,7 @@
   },
   "include": [
     "src/**/*.ts",
+    "bench/**/*.ts",
     "scripts/**/*.ts",
     "worker/**/*.ts",
     "app/src/**/*.ts",
