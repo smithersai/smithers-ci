@@ -1,16 +1,17 @@
 ---
 name: smithers-ci
-description: >
-  Unified entrypoint for using Smithers CI purely as an Agent Skill or MCP
-  server. Covers 10x+ CI acceleration, automated code review gate elimination,
-  Lighthouse backpressure audits, kernel-recorded incremental replay, one-time
-  smo_ sandbox auth, and all 21 MCP tools over local stdio, local HTTP, or
-  remote Smithers Cloud HTTP.
+description: Use the Smithers CI Factory simulator and its MCP tools.
 ---
 
-# Smithers CI Agent Skill & MCP Guide
+# Smithers CI Factory simulator
 
-Use Smithers CI directly from any coding agent without changing your workflow or hosting stack first. You can load this skill as plain Markdown, connect the zero-config local stdio MCP server in any repository, or connect the remote Streamable HTTP Cloud MCP server.
+This Factory demo simulates replay targets. Its timings and audit scores describe
+the demo. See [the CLI quickstart](https://ci.smithers.sh/docs/getting-started/quickstart)
+and [the CLI source](https://github.com/smithersai/smithers/tree/main/packages/ci)
+for the published `smithers-ci` package.
+
+To try the simulator, run `bun install --frozen-lockfile` in a checkout of this
+repository. Replace `/path/to/factory` below with its absolute path.
 
 ```text
   Any Coding Agent (Claude Code / Codex / Cursor / Antigravity)
@@ -20,7 +21,7 @@ Use Smithers CI directly from any coding agent without changing your workflow or
        |      |-- skills/smithers-ci-10x/SKILL.md           (10x+ CI speedup playbook)
        |      +-- skills/smithers-ci-review-gates/SKILL.md  (recurring review -> CI gates)
        |
-       +--> Local Stdio MCP (bunx smithers-ci mcp)
+       +--> Local Stdio MCP (node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs mcp)
        |      +-- All 21 tools over stdin/stdout JSON-RPC 2.0 (zero HTTP server)
        |          Includes repo_tree, repo_read_file, ci_init_plan, live audit_run
        |
@@ -45,7 +46,7 @@ Install all skills into your agent or repository with one command:
 npx skills add smithersai/smithers-ci
 
 # Scaffold skills, .smithers/flows/, and .smithers/ci-acceleration.json in a repo
-bunx smithers-ci init
+node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs init
 
 # Fetch the raw unified skill from the live docs Worker
 curl -fsSL https://smithers-ci-factory.willcory10.workers.dev/SKILL.md
@@ -65,18 +66,18 @@ Choose local stdio when analyzing a repository on disk (gives you all 21 tools w
 
 ### Local Stdio MCP (Zero HTTP Server, All 21 Tools)
 
-Run `bunx smithers-ci mcp` (or `bunx smithers-ci mcp --stdio`) inside any repository directory. It speaks newline-delimited JSON-RPC 2.0 over stdin and stdout (MCP protocol `2025-11-25`) directly against `SmithersCloudMcpServer`.
+Run `node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs mcp` (or `node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs mcp --stdio`) inside any repository directory. It speaks newline-delimited JSON-RPC 2.0 over stdin and stdout (MCP protocol `2025-11-25`) directly against `SmithersCloudMcpServer`.
 
-- **Claude Code:** `claude mcp add smithers-ci -- bunx smithers-ci mcp`
-- **Codex:** `codex mcp add smithers-ci -- bunx smithers-ci mcp`
+- **Claude Code:** `claude mcp add smithers-ci -- node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs mcp`
+- **Codex:** `codex mcp add smithers-ci -- node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs mcp`
 - **Cursor (`.cursor/mcp.json`):**
 
 ```json
 {
   "mcpServers": {
     "smithers-ci": {
-      "command": "bunx",
-      "args": ["smithers-ci", "mcp"]
+      "command": "node",
+      "args": ["--experimental-strip-types", "/path/to/factory/bin/smithers-ci.mjs", "mcp"]
     }
   }
 }
@@ -88,8 +89,8 @@ Run `bunx smithers-ci mcp` (or `bunx smithers-ci mcp --stdio`) inside any reposi
 {
   "mcpServers": {
     "smithers-ci": {
-      "command": "bunx",
-      "args": ["smithers-ci", "mcp"]
+      "command": "node",
+      "args": ["--experimental-strip-types", "/path/to/factory/bin/smithers-ci.mjs", "mcp"]
     }
   }
 }
@@ -101,7 +102,7 @@ Live endpoints:
 
 - Factory Worker MCP: `https://smithers-ci-factory.willcory10.workers.dev/mcp` (and `/smithersai/smithers-ci/mcp`)
 - Smithers Cloud MCP: `https://smithers.sh/smithersai/smithers-ci/mcp`
-- Local Streamable HTTP MCP: `bunx smithers-ci mcp serve --port 7440`
+- Local Streamable HTTP MCP: `node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs mcp serve --port 7440`
 
 Quick client setup:
 
@@ -144,34 +145,34 @@ When running directly in a shell or sandbox, use the `smithers-ci` CLI:
 
 ```sh
 # 1. Inspect CI workflows and preview 10x+ plan + eliminated code review issues (read-only)
-bunx smithers-ci init --print
-bunx smithers-ci inventory --json
+node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs init --print
+node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs inventory --json
 
 # 2. Scaffold skills, Smithers flows, and .smithers/ci-acceleration.json (idempotent)
-bunx smithers-ci init
-bunx smithers-ci init --agents all --target-speedup 10
-bunx smithers-ci init --check
+node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs init
+node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs init --agents all --target-speedup 10
+node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs init --check
 
 # 3. Run incremental replay and 6-category Lighthouse backpressure audit
-bunx smithers-ci replay --json
-bunx smithers-ci audit --out .smithers/reports
+node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs replay --json
+node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs audit --out .smithers/reports
 
 # 4. Run local MCP (stdio or Streamable HTTP)
-bunx smithers-ci mcp
-bunx smithers-ci mcp serve --port 7440 --mint-bootstrap
+node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs mcp
+node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs mcp serve --port 7440 --mint-bootstrap
 
 # 5. Mint a single-use smo_ sandbox bootstrap token into a mode-600 file
-bunx smithers-ci auth mint \
+node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs auth mint \
   --subject sandbox:cfbox-01 \
   --tier trusted:sandbox \
   --ttl 300 \
   --out .smithers/tokens/bootstrap.token
 
 # 6. Verify repository docs, home manifest, history, and object store stats
-bunx smithers-ci wiki check
-bunx smithers-ci home check
-bunx smithers-ci history verify
-bunx smithers-ci store stats
+node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs wiki check
+node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs home check
+node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs history verify
+node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs store stats
 ```
 
 ## 5. One-Time `smo_` Auth & Execution Trust Boundaries
@@ -195,7 +196,7 @@ Never pass long-lived API keys into sandboxes or pass secrets on `argv`. Smither
 
 ## 6. Recommended Agent Workflow
 
-1. Start by calling `ci_init_plan` over local stdio MCP (or running `bunx smithers-ci init --print` and `bunx smithers-ci inventory --json`).
+1. Start by calling `ci_init_plan` over local stdio MCP (or running `node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs init --print` and `node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs inventory --json`).
 2. Follow `skills/smithers-ci-10x/SKILL.md` to measure baseline timings, remove cache busters, break monoliths and import cycles, shard slow suites, and verify 0-mismatch replay.
 3. Follow `skills/smithers-ci-review-gates/SKILL.md` to turn recurring human code review catches into fast cached CI gates and emit the eliminated review issues report.
-4. Run `audit_run` (or `bunx smithers-ci audit`) and `bunx smithers-ci init --check` before handing off to a human reviewer. Never approve or merge as an agent.
+4. Run `audit_run` (or `node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs audit`) and `node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs init --check` before handing off to a human reviewer. Never approve or merge as an agent.

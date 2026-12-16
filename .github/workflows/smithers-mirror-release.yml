@@ -10,7 +10,6 @@ on:
 
 permissions:
   contents: write
-  id-token: write
 
 concurrency:
   group: smithers-mirror-${{ github.ref }}
@@ -114,7 +113,7 @@ jobs:
         run: npx --yes wrangler@4 deploy
 
   publish-release:
-    name: Publish npm Package & GitHub Release
+    name: Create Factory demo release on GitHub
     needs: [trusted-audit-and-build]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
@@ -124,27 +123,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup Node.js with npm provenance
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          registry-url: "https://registry.npmjs.org"
-
       - name: Download verified Lighthouse Audit artifact
         uses: actions/download-artifact@v4
         with:
           name: smithers-ci-trusted-bundle-${{ github.sha }}
-
-      - name: Publish to npm with provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          if [ -n "${NODE_AUTH_TOKEN:-}" ]; then
-            candidate="dist/npm/$(node -p 'const p=require("./package.json"); p.name + "-" + p.version').tgz"
-            npm publish "$candidate" --access public --tag next --provenance
-          else
-            echo "NPM_TOKEN not configured on this mirror yet. Skipping npm publish."
-          fi
 
       - name: Create GitHub Release with Lighthouse Audit attached
         env:
@@ -154,5 +136,5 @@ jobs:
             .smithers/reports/lighthouse-audit.html \
             .smithers/reports/lighthouse-audit.json \
             history/manifest.json \
-            --title "Smithers CI ${GITHUB_REF_NAME}" \
-            --notes "Automated release triggered by Smithers Cloud mirror merge. Includes verified Lighthouse Backpressure Audit and Mythical History manifest."
+            --title "Smithers CI Factory demo ${GITHUB_REF_NAME}" \
+            --notes "Factory simulator audit and history manifest. For the Smithers CI CLI, see https://ci.smithers.sh."

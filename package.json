@@ -1,7 +1,8 @@
 {
   "name": "smithers-ci",
+  "private": true,
   "version": "1.0.0-rc.20",
-  "description": "Fast kernel-recorded incremental CI, Lighthouse backpressure audits, Cloud MCP, Wiki, and Mythical History built on Smithers Cloud.",
+  "description": "Factory simulator for incremental CI, Lighthouse backpressure audits, Cloud MCP, Wiki, and Mythical History built on Smithers Cloud.",
   "license": "MIT",
   "author": "Smithers",
   "type": "module",

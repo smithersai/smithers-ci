@@ -31,4 +31,6 @@ Merging on Smithers Cloud pushes to GitHub `main`, which triggers `.github/workf
 1. Runs `bun run full-check` with trusted cache credentials.
 2. Uploads the Lighthouse Backpressure Audit report to GitHub Actions and the shared object store.
 3. Builds and deploys the personalized Factory UI, Obsidian wiki, and Cloud MCP Worker to Cloudflare.
-4. Cuts an npm release with provenance and a GitHub Release whenever a `v*` tag is pushed.
+4. Attaches the simulator audit and history to a GitHub Release for a `v*` tag.
+
+Keep this package private. Only [the monorepo release flow](https://github.com/smithersai/smithers/actions/workflows/release.yml) publishes `smithers-ci` to npm.

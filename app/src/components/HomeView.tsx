@@ -1,7 +1,6 @@
 import React, { useState } from "react"
 import type { FactorySnapshot } from "../data/FactorySnapshot.ts"
 import { LighthouseGauge } from "./LighthouseGauge.tsx"
-import { ReplayShowcaseCard } from "./ReplayShowcaseCard.tsx"
 
 export type RoleView = "maintainer" | "contributor" | "viewer"
 
@@ -13,14 +12,7 @@ interface HomeViewProps {
 }
 
 export function HomeView({ snapshot, role, onNavigate, onRequestWaitlist }: HomeViewProps) {
-  const [copied, setCopied] = useState<string | null>(null)
   const [branchNotice, setBranchNotice] = useState<string | null>(null)
-
-  const copyText = (key: string, text: string) => {
-    void navigator.clipboard?.writeText(text)
-    setCopied(key)
-    setTimeout(() => setCopied(null), 1600)
-  }
 
   const audit = snapshot.audit
 
@@ -185,20 +177,16 @@ export function HomeView({ snapshot, role, onNavigate, onRequestWaitlist }: Home
         <div className="hero-grid">
           <div>
             <span className="pill pill-pass">PUBLIC ON SMITHERS CLOUD · MIRRORED TO GITHUB</span>
-            <h1 className="hero-title">Smithers CI</h1>
+            <h1 className="hero-title">Smithers CI Factory simulator</h1>
             <p className="hero-tagline">
-              Fast kernel-recorded incremental CI with zero stale passes, a 0 to 100 Lighthouse backpressure audit report,
-              shared cloud object store caching, and an authenticated Cloud MCP server for every agent.
+              Explore the dashboard and audit a sample workflow. Replay targets here are simulated.
+              To measure your own checks, use the published CLI.
             </p>
-            <div className="install-box">
-              <code>bunx smithers-ci --commits 4</code>
-              <button
-                className="btn btn-sm"
-                onClick={() => copyText("install", "bunx smithers-ci --commits 4")}
-              >
-                {copied === "install" ? "Copied" : "Copy"}
-              </button>
-            </div>
+            <p>
+              <a href="https://ci.smithers.sh/docs/getting-started/quickstart">CLI quickstart</a>
+              {" · "}
+              <a href="https://ci.smithers.sh/docs/about/benchmarks">Benchmark results</a>
+            </p>
             <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
               <button className="btn btn-primary" onClick={() => onNavigate("audit")}>
                 Open Lighthouse Audit ({audit.overallScore}/100)
@@ -239,31 +227,6 @@ export function HomeView({ snapshot, role, onNavigate, onRequestWaitlist }: Home
           </div>
         </div>
       </section>
-
-      {/* Key Metrics */}
-      <section className="card">
-        <div className="grid-4">
-          <div className="stat-card">
-            <div className="stat-value">0 mismatches</div>
-            <div className="stat-label">Kernel-recorded smthrs-observe parity</div>
-          </div>
-          <div className="stat-card">
-            <div className="stat-value">387 theorems</div>
-            <div className="stat-label">Lean 4 formal specs with 0 sorry</div>
-          </div>
-          <div className="stat-card">
-            <div className="stat-value">4.4x faster</div>
-            <div className="stat-label">Measured docs-only cached replay</div>
-          </div>
-          <div className="stat-card">
-            <div className="stat-value">{snapshot.mcpTools.length} MCP tools</div>
-            <div className="stat-label">One-time smo_ sandbox auth + PKCE</div>
-          </div>
-        </div>
-      </section>
-
-      {/* Dogfooding Measured Replay Showcase */}
-      <ReplayShowcaseCard />
 
       {/* Four Pillar Cards */}
       <section className="card">

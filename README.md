@@ -1,6 +1,12 @@
-# Smithers CI
+# Smithers CI Factory simulator
 
-Fast kernel-recorded incremental CI, Lighthouse backpressure audits, authenticated Cloud MCP, Obsidian Wiki, and Mythical History built publicly on [Smithers Cloud](https://smithers.sh/smithersai/smithers-ci) with a live [Factory & Lighthouse Dashboard](https://smithers-ci-factory.willcory10.workers.dev).
+This Factory demo simulates replay targets. Its timings and audit scores describe
+the demo. See [the CLI quickstart](https://ci.smithers.sh/docs/getting-started/quickstart)
+and [the CLI source](https://github.com/smithersai/smithers/tree/main/packages/ci)
+for the published `smithers-ci` package.
+
+To try the simulator, run `bun install --frozen-lockfile` in a checkout of this
+repository. Replace `/path/to/factory` below with its absolute path.
 
 ```text
   Maintainer / Contributor / Viewer  -->  smithers.sh/smithersai/smithers-ci
@@ -22,8 +28,6 @@ Smithers CI is the general-purpose incremental CI, replay, and backpressure laye
 - **Smithers ([smithers.sh](https://smithers.sh), `smithersai/smithers`):** Core durable TypeScript and VibeLang workflow engine, build-system cache graph (`smthrs` CLI, `WORKSPACE.ts`, `PACKAGE.ts`), approvals, and Cloud MCP. Smithers CI decomposes existing GitHub Actions workflows into cached Smithers targets and grades every commit with a Lighthouse backpressure report.
 - **Smithers Action ([`smithersai/action`](https://github.com/smithersai/action)):** Official GitHub Action that delegates GitHub CI jobs to Smithers Cloud workflows and mirrors verified run verdicts back into GitHub status checks.
 - **VibeLang ([vibelang.sh](https://vibelang.sh), `smithersai/vibelang`) & Hub ([`smithersai/hub`](https://github.com/smithersai/hub)):** Power the domain language layer for `.vibe` workflows and the Layer 1 content-addressed VCS and sandbox storage substrate underneath Smithers Cloud.
-- **Real-world public factories:** Used across general-purpose and systems repositories including [`smithersai/smithers-ci-example`](https://github.com/smithersai/smithers-ci-example) (measured 4.4x faster docs-only replay with 0 mismatches), [`smithersai/vibelang`](https://github.com/smithersai/vibelang), and public production factories such as [`evmts/guillotine`](https://github.com/evmts/guillotine), [`evmts/zevm`](https://github.com/evmts/zevm), and [`evmts/voltaire`](https://github.com/evmts/voltaire).
-
 ## Use Purely as an Agent Skill or MCP Server
 
 You can use Smithers CI directly from Claude Code, Codex CLI, Cursor, or Antigravity as plain Markdown **Agent Skills** or over **local stdio / remote Streamable HTTP MCP** (all 21 tools):
@@ -40,19 +44,19 @@ curl -fsSL https://smithers-ci-factory.willcory10.workers.dev/skills/smithers-ci
 curl -fsSL https://smithers-ci-factory.willcory10.workers.dev/skills/smithers-ci-review-gates/SKILL.md
 ```
 
-### Connect Local Stdio MCP (`bunx smithers-ci mcp`)
+### Connect local stdio MCP
 
 Run all 21 tools over stdin/stdout JSON-RPC 2.0 in any local repository with zero HTTP server (`repo_tree`, `repo_read_file`, `ci_init_plan`, live `audit_run`, wiki, history, trust policy):
 
-- **Claude Code:** `claude mcp add smithers-ci -- bunx smithers-ci mcp`
-- **Codex CLI:** `codex mcp add smithers-ci -- bunx smithers-ci mcp`
+- **Claude Code:** `claude mcp add smithers-ci -- node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs mcp`
+- **Codex CLI:** `codex mcp add smithers-ci -- node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs mcp`
 - **Cursor (`.cursor/mcp.json`) / Antigravity (`mcp_config.json`):**
   ```json
   {
     "mcpServers": {
       "smithers-ci": {
-        "command": "bunx",
-        "args": ["smithers-ci", "mcp"]
+        "command": "node",
+        "args": ["--experimental-strip-types", "/path/to/factory/bin/smithers-ci.mjs", "mcp"]
       }
     }
   }
@@ -66,14 +70,14 @@ Run all 21 tools over stdin/stdout JSON-RPC 2.0 in any local repository with zer
 
 See [`SKILL.md`](./SKILL.md) for the complete 21-tool catalog, `smo_` PKCE auth flow, and person-only boundaries.
 
-## Quickstart
+## Simulator quickstart
 
 ```sh
 # Initialize 10x+ CI acceleration skills, workflows, and review-gate plan in any repo
-bunx smithers-ci init
+node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs init
 
 # Preview the 10x+ brief and code review issues eliminated without writing files
-bunx smithers-ci init --print
+node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs init --print
 
 # Install dependencies and run strict checks
 bun install
@@ -82,7 +86,7 @@ bun run fast-check
 # Verify initialized skills, workflows, and acceleration plan
 bun run init:check
 
-# Inventory GitHub Actions workflows and run incremental replay
+# Inventory GitHub Actions workflows and simulate incremental replay
 bun run inventory
 bun run replay
 
@@ -100,7 +104,7 @@ bun run bench
 bun run formal:check
 
 # Mint a single-use sandbox token
-bunx smithers-ci auth mint \
+node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs auth mint \
   --subject sandbox:cfbox-01 \
   --tier trusted:sandbox
 
@@ -117,7 +121,7 @@ The Factory UI and the worker read `app/src/data/generatedSnapshot.ts`. That mod
 
 ## Core Architecture
 
-- **10x+ CI Initialization, Skills & Workflows (`src/init/InitEngine.ts` + `skills/`):** `bunx smithers-ci init` inspects any repository statically, installs the `smithers-ci-10x` and `smithers-ci-review-gates` skills alongside `.smithers/flows/ci-accelerate`, `ci-review-gates`, and `ci-verify`, targets **10x or better** CI speedup under a strict User Happiness Contract, and points directly to recurring code review issues that will no longer happen.
+- **10x+ CI Initialization, Skills & Workflows (`src/init/InitEngine.ts` + `skills/`):** `node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs init` inspects any repository statically, installs the `smithers-ci-10x` and `smithers-ci-review-gates` skills alongside `.smithers/flows/ci-accelerate`, `ci-review-gates`, and `ci-verify`, targets **10x or better** CI speedup under a strict User Happiness Contract, and points directly to recurring code review issues that will no longer happen.
 - **Shared Smithers Cloud Object Store (`src/store/ObjectStore.ts`):** Content-addressed `/ac` and `/cas` remote cache (`https://build.smithers.sh`) plus R2 artifact storage (`http://artifacts.smithers.internal`). Every read verifies SHA-256 integrity.
 - **Three-Tier Execution Trust (`src/trust/ExecutionTrust.ts`):** Accepts gate-clearing results and shared cache writes only from verified maintainers (`roninjin10`) or attested Smithers sandboxes (`cfbox-*`, `gate-*`, `nyc-01-*`, `nyc-02-*`). Community contributors are actively encouraged to run untrusted checks locally and on PRs with full warm-cache reads, while structurally prevented from poisoning the cache or skipping gates.
 - **Lighthouse Backpressure Audit (`src/audit/AuditEngine.ts` + `LighthouseHtml.ts`):** Grades every run from 0 to 100 across six weighted categories (Correctness, Cache & Speed, Security & Trust, Formal & Fuzz Assurance, Wiki & Docs Freshness, and Release & Cloud Readiness) with animated SVG gauges, timing waterfalls, and root-input tracing.

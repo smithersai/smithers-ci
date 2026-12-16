@@ -76,7 +76,7 @@
         ],
         "handlesUntrustedPrs": false,
         "jobsCount": 3,
-        "stepsCount": 16,
+        "stepsCount": 14,
         "hasConcurrencyCancel": false,
         "splitCandidates": [
           "fast-check + medium-check + build:ui"
@@ -126,7 +126,7 @@
       }
     ],
     "totalWorkflowJobs": 8,
-    "totalWorkflowSteps": 40,
+    "totalWorkflowSteps": 38,
     "totalSecurityFindings": 0,
     "workflowsMissingConcurrency": [],
     "tsconfigStrict": true,

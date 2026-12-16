@@ -33,7 +33,7 @@ Replay hashes files in a stable checkout. The component checks assume no concurr
 | `scripts/mark-bin-executable.mjs` | 4ee722617947d1ac267196b24b7dee5e4a4de62e13b1219dc4f9464702b733bb | [ARG] Restrict generated writes to build outputs |
 | `app/src/App.tsx` | 268caac88c22f70f71376d8a851b12c6cae96d33e234c4e21b9db4400ba43834 | [ARG] Render public snapshot data without granting execution authority |
 | `app/src/components/FactoryBoardView.tsx` | 83b98e7b28962736e377f5df1cca225c99845797b418f8c1c5c0d880fdcb912e | [ARG] Render public snapshot data without granting execution authority |
-| `app/src/components/HomeView.tsx` | e88bba20477a3bb1d185da6e17f02d406724c7ab4e1da2397764eeda546f9664 | [ARG] Render public snapshot data without granting execution authority |
+| `app/src/components/HomeView.tsx` | 0d498b481a0f9447621b69947689f93383d28f5696960ac75cf1f0899f5f71ed | [ARG] Render public snapshot data without granting execution authority |
 | `app/src/components/LighthouseAuditView.tsx` | b94281548d517b0dd5a13689eb0b519870b208a421ce4c1541492d7b86606ca6 | [ARG] Render public snapshot data without granting execution authority |
 | `app/src/components/LighthouseGauge.tsx` | b2003b766c9653c3f8fa645ca22b6fb9909e3a44a130a5a4e2c65068bf2835fb | [ARG] Render public snapshot data without granting execution authority |
 | `app/src/components/McpAuthConsole.tsx` | beec298d70c79d1e8c2648c2c4230c2bba0b673903bef2d89300709e44b99a0f | [ARG] Keep bearer material out of snapshots and shared UI state |
@@ -45,7 +45,7 @@ Replay hashes files in a stable checkout. The component checks assume no concurr
 | `app/src/main.tsx` | 4a681ce9bc5026034bbed79d383504cc388a63dae16174b1f75adb6065d0c9b8 | [TEST] audit-cli.test.ts checks ambient secret exclusion from reports |
 | `.github/workflows/ci.yml` | e1d2007d72bda248a569c7976b305fa2a1955b09a01493e83d123f3acc58e86a | [ARG] Check trigger scope, checkout credentials and secret availability |
 | `.github/workflows/fuzz.yml` | 5b8de6d24b4af19835f3b0727e52867c33d38553d240ddb8480f060404799652 | [ARG] Check trigger scope, checkout credentials and secret availability |
-| `.github/workflows/smithers-mirror-release.yml` | 022339e2bdc07ea0c67365556e274d2bdef385668ca6f29b102a1b851288bf17 | [ARG] Check trigger scope, checkout credentials and secret availability |
+| `.github/workflows/smithers-mirror-release.yml` | 23d3aaf2c858092a6f4e1b58c596f439134e40d1f19418f8a5690be1eda87182 | [ARG] Check trigger scope, checkout credentials and secret availability |
 | `.github/workflows/untrusted-pr-check.yml` | afda4970fc8081a97714c1a9e1e4c6b7e592dafa4f9b12ee4d6cc64a787825f7 | [ARG] Check trigger scope, checkout credentials and secret availability |
 | `.github/workflows/uphill.yml` | 0b01640a2edb208869587bfa6a0dccd96e539d16591c1ed2f68523a981230905 | [ARG] Check trigger scope, checkout credentials and secret availability |
 | `.github/workflows/verify.yml` | 62ebc397d8c3765c7cbde6b9a6dad9186ae24516531fba3a6f2aca14373df6e8 | [ARG] Check trigger scope, checkout credentials and secret availability |
