@@ -805,7 +805,7 @@ export async function runMcpStdioServer(options: {
   readonly input?: NodeJS.ReadableStream
   readonly output?: NodeJS.WritableStream
 }): Promise<void> {
-  const input = options.input ?? process.stdin
+  const input: NodeJS.ReadableStream = options.input ?? process.stdin
   const output = options.output ?? process.stdout
   const checkout = resolveCheckoutIdentity(options.repoRoot)
   const commitSha = options.commitSha ?? checkout.commitSha

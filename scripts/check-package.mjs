@@ -42,7 +42,7 @@ try {
   node(["--input-type=module", "-e", probe])
   const types = imports.map((name, index) => `import * as api${index} from ${JSON.stringify(name)}\nvoid api${index}`).join("\n")
   writeFileSync(join(consumer, "check.mts"), types + '\nimport { ratingForScore } from "smithers-ci/audit"\nconst score: "pass" | "average" | "fail" = ratingForScore(90)\nvoid score\n')
-  node([resolve("node_modules/typescript/bin/tsc"), "--module", "nodenext", "--target", "es2023", "--strict", "--noEmit", "check.mts"])
+  node([resolve("node_modules/typescript/bin/tsc"), "--module", "nodenext", "--target", "es2023", "--types", "node", "--strict", "--noEmit", "check.mts"])
   const cli = join(consumer, "node_modules/.bin/smithers-ci")
   assert.match(execFileSync(cli, ["--help"], { cwd: consumer, encoding: "utf8" }), /smithers-ci audit/)
   const inventory = JSON.parse(execFileSync(cli, ["inventory", "--json"], { cwd: consumer, encoding: "utf8" }))
