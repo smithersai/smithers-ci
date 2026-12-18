@@ -13,7 +13,7 @@ Replay hashes files in a stable checkout. The component checks assume no concurr
 | `src/ci/ReplayEngine.ts` | d989d46cabc27503ac45f2b6deae174307fce78c703fc6d853f173a8ce980419 | [FUZZ] verify/fuzz.ts checks poisoned hits and linked ancestors |
 | `src/ci/WorkflowInventory.ts` | 06e09f414ac0782ab9cbe73a64a0e785cd3974d219139bd25f240f5c0bac696b | [TEST] WorkflowInventory.test.ts flags privileged PR jobs |
 | `src/cli/CheckoutIdentity.ts` | 55ccbabeaa069349998aeb89fdb42c402b38c9f1c9dad0c4e0c7e56081f668b4 | [TEST] audit-cli.test.ts checks provenance. Restrict VCS arguments and strip remote credentials |
-| `src/cli/main.ts` | e9de8e215424f57fd8424054de92e9df1675eb87fab400df730bfe9267afc1d8 | [TEST] audit-cli.test.ts checks ambient secret exclusion from reports |
+| `src/cli/main.ts` | 829c93160f439cceaf302dad7259c5e3527048530b32f75e3015f21848756dfa | [TEST] audit-cli.test.ts checks ambient secret exclusion from reports |
 | `src/factory/Audience.ts` | 9f14035ce95a7cdaf3bc1d7459ffb06e81739f4216d3f08b6ec71a6f41bf20c3 | [ARG] Review exported data for secret and trust provenance before serialization |
 | `src/factory/FactoryState.ts` | 7d47364049626f134924e1c1cd6e2815600d49d1b2b3a085df3744c0a47cc378 | [ARG] Review exported data for secret and trust provenance before serialization |
 | `src/history/MythicalHistory.ts` | ac454ac48e485f67db839a8e656fbf41323fb42c129b2a772e6a6979874a2ff9 | [ARG] Review exported data for secret and trust provenance before serialization |
@@ -28,7 +28,7 @@ Replay hashes files in a stable checkout. The component checks assume no concurr
 | `worker/FactoryHubDO.ts` | 315a189c270a33461afc9eaca0db2496bbb62d21becd9db69d1cdf806231009c | [ARG] Validate request authorization before durable state changes |
 | `worker/index.ts` | 2f8d8862a84a91342188e50304d2d1cbe44f6158a191cb1363b11e24da864f72 | [ARG] Validate request authorization before durable state changes |
 | `bin/smithers-ci.mjs` | 7a4e3d2fd021d92e1c131b661dc0337c8f3fa6d60c028d7b9e557e364d714c12 | [ARG] Delegate argv to CLI without adding credentials |
-| `scripts/check-package.mjs` | ef85a0a277f7c6d852eef8d5d3aec08ab007ae7d12b4f9394b13ba548b88485b | [ARG] Run child package commands only in isolated temporary consumers |
+| `scripts/check-package.mjs` | c30992dbd70010aada44c3343e3762497856af98b0455869c03997cb09555a5c | [ARG] Run child package commands only in isolated temporary consumers |
 | `scripts/generate-snapshot.ts` | e7cb1c547622894b3658a8b7906f207c676f4ad8a447815173884de10f6b8510 | [TEST] generate-snapshot.test.ts checks public snapshot provenance |
 | `scripts/mark-bin-executable.mjs` | 4ee722617947d1ac267196b24b7dee5e4a4de62e13b1219dc4f9464702b733bb | [ARG] Restrict generated writes to build outputs |
 | `app/src/App.tsx` | ed20fee57f3dd5ebb8b12bc38d2352af4f842112fcc3257ace9cbf0556186388 | [ARG] Render snapshot data and submit only a repository name to the same-origin waitlist. Require a matching receipt before showing confirmation. |
@@ -43,12 +43,12 @@ Replay hashes files in a stable checkout. The component checks assume no concurr
 | `app/src/components/WikiView.tsx` | 1273287dc79e3a0657d2be156d9c330cbd250d8b061dd58242f2de355becb05e | [ARG] Render public snapshot data without granting execution authority |
 | `app/src/data/FactorySnapshot.ts` | c614e12e50839d1953e0ba2b88b84ca24d11496bfc989179d4bf6b7887c11b14 | [ARG] Render public snapshot data without granting execution authority |
 | `app/src/main.tsx` | 4a681ce9bc5026034bbed79d383504cc388a63dae16174b1f75adb6065d0c9b8 | [TEST] audit-cli.test.ts checks ambient secret exclusion from reports |
-| `.github/workflows/ci.yml` | e1d2007d72bda248a569c7976b305fa2a1955b09a01493e83d123f3acc58e86a | [ARG] Check trigger scope, checkout credentials and secret availability |
-| `.github/workflows/fuzz.yml` | 5b8de6d24b4af19835f3b0727e52867c33d38553d240ddb8480f060404799652 | [ARG] Check trigger scope, checkout credentials and secret availability |
-| `.github/workflows/smithers-mirror-release.yml` | 23d3aaf2c858092a6f4e1b58c596f439134e40d1f19418f8a5690be1eda87182 | [ARG] Check trigger scope, checkout credentials and secret availability |
-| `.github/workflows/untrusted-pr-check.yml` | afda4970fc8081a97714c1a9e1e4c6b7e592dafa4f9b12ee4d6cc64a787825f7 | [ARG] Check trigger scope, checkout credentials and secret availability |
-| `.github/workflows/uphill.yml` | 0b01640a2edb208869587bfa6a0dccd96e539d16591c1ed2f68523a981230905 | [ARG] Check trigger scope, checkout credentials and secret availability |
-| `.github/workflows/verify.yml` | 62ebc397d8c3765c7cbde6b9a6dad9186ae24516531fba3a6f2aca14373df6e8 | [ARG] Check trigger scope, checkout credentials and secret availability |
+| `.github/workflows/ci.yml` | 3dcf4949e0653bec2006bfd8b96b80a7e77297a6d1df6dcc622a39c569e20e03 | [ARG] Check trigger scope, checkout credentials and secret availability |
+| `.github/workflows/fuzz.yml` | 569ad5e0647cdb165e030d84f800eef08035d47bcc0a0d3e77e33b6e5e730293 | [ARG] Check trigger scope, checkout credentials and secret availability |
+| `.github/workflows/smithers-mirror-release.yml` | e32683f1f6ae361cf684878404c5c73eb14b8d0881331163330fcf2f1d2bcaeb | [ARG] Check trigger scope, checkout credentials and secret availability |
+| `.github/workflows/untrusted-pr-check.yml` | 93faddf30ce60d3dfb3400ba4822a2f8ef88594a2a645ba0d069a37a9bb432e5 | [ARG] Check trigger scope, checkout credentials and secret availability |
+| `.github/workflows/uphill.yml` | f7a739f700fc5334f22bdbff3906f3cc86e462ee61e73de975e2bde3e72a1542 | [ARG] Check trigger scope, checkout credentials and secret availability |
+| `.github/workflows/verify.yml` | 70e0502be2a80eea4a382a18b7a16018820d95bc6f4ea325fe5705c309a013e2 | [ARG] Check trigger scope, checkout credentials and secret availability |
 | `.smithers/FACTORY.ts` | 25f350113b16e8bc595ce27167e1c8d48276132598a3f1bd52647c70aef0c542 | [ARG] Keep recorder and publication capabilities restricted to trusted runs |
 | `.smithers/WORKSPACE.ts` | e97c34084e6fe612ca23c239d0e591e00e9cfaef45b2a4e3c3b34b3cf59bf341 | [ARG] Keep recorder and publication capabilities restricted to trusted runs |
 | `.smithers/flows/audit/flow.ts` | 3d687360bf1435d6bad2d748dfd8682133f6b9db801306787532907fe4098cc5 | [ARG] Keep recorder and publication capabilities restricted to trusted runs |
