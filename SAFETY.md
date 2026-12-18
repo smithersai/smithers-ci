@@ -31,7 +31,7 @@ Replay hashes files in a stable checkout. The component checks assume no concurr
 | `scripts/check-package.mjs` | ef85a0a277f7c6d852eef8d5d3aec08ab007ae7d12b4f9394b13ba548b88485b | [ARG] Run child package commands only in isolated temporary consumers |
 | `scripts/generate-snapshot.ts` | e7cb1c547622894b3658a8b7906f207c676f4ad8a447815173884de10f6b8510 | [TEST] generate-snapshot.test.ts checks public snapshot provenance |
 | `scripts/mark-bin-executable.mjs` | 4ee722617947d1ac267196b24b7dee5e4a4de62e13b1219dc4f9464702b733bb | [ARG] Restrict generated writes to build outputs |
-| `app/src/App.tsx` | 268caac88c22f70f71376d8a851b12c6cae96d33e234c4e21b9db4400ba43834 | [ARG] Render public snapshot data without granting execution authority |
+| `app/src/App.tsx` | ed20fee57f3dd5ebb8b12bc38d2352af4f842112fcc3257ace9cbf0556186388 | [ARG] Render snapshot data and submit only a repository name to the same-origin waitlist. Require a matching receipt before showing confirmation. |
 | `app/src/components/FactoryBoardView.tsx` | 83b98e7b28962736e377f5df1cca225c99845797b418f8c1c5c0d880fdcb912e | [ARG] Render public snapshot data without granting execution authority |
 | `app/src/components/HomeView.tsx` | 0d498b481a0f9447621b69947689f93383d28f5696960ac75cf1f0899f5f71ed | [ARG] Render public snapshot data without granting execution authority |
 | `app/src/components/LighthouseAuditView.tsx` | b94281548d517b0dd5a13689eb0b519870b208a421ce4c1541492d7b86606ca6 | [ARG] Render public snapshot data without granting execution authority |

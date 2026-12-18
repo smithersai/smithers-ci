@@ -1,4 +1,6 @@
 :root {
+  color-scheme: dark;
+  --on-accent: #04150f;
   --bg: #090d0c;
   --surface: #101715;
   --surface-2: #16201d;
@@ -21,6 +23,8 @@
 }
 
 [data-theme="light"] {
+  color-scheme: light;
+  --on-accent: #fff;
   --bg: #f6f8f7;
   --surface: #ffffff;
   --surface-2: #eef3f0;
@@ -32,10 +36,10 @@
   --accent: #0b6e5b;
   --accent-dim: #095848;
   --accent-soft: rgba(11, 110, 91, 0.1);
-  --lh-pass: #0c9f59;
-  --lh-avg: #c87000;
+  --lh-pass: #087342;
+  --lh-avg: #975000;
   --lh-fail: #cf2a20;
-  --info: #0284c7;
+  --info: #036998;
   --code-bg: #0f1715;
   --shadow: 0 8px 24px rgba(15, 25, 22, 0.08);
 }
@@ -86,12 +90,6 @@ code, pre {
   white-space: nowrap;
 }
 
-.pill-break {
-  white-space: normal;
-  overflow-wrap: anywhere;
-  max-width: 100%;
-}
-
 .wiki-diagram-card {
   margin: 0.75rem 0 1.1rem;
   padding: 0.9rem;
@@ -115,29 +113,6 @@ code, pre {
   word-break: break-word;
   font-family: var(--mono);
   font-size: 0.78rem;
-}
-
-@media (max-width: 640px) {
-  .header-inner {
-    padding: 0.55rem 0.85rem 0;
-  }
-  .header-row {
-    gap: 0.45rem;
-    padding-bottom: 0.45rem;
-  }
-  .main-wrap {
-    padding: 1rem 0.85rem 3rem;
-  }
-  .card {
-    padding: 0.95rem;
-  }
-  .role-btn {
-    padding: 0.25rem 0.48rem;
-    font-size: 0.74rem;
-  }
-  .hero-title {
-    font-size: 1.55rem;
-  }
 }
 
 /* Header */
@@ -258,7 +233,9 @@ code, pre {
   display: flex;
   gap: 0.25rem;
   overflow-x: auto;
-  scrollbar-width: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+  scroll-padding-inline: 1rem;
 }
 
 .nav-tab {
@@ -279,7 +256,7 @@ code, pre {
   color: var(--text);
 }
 
-.nav-tab.active {
+.nav-tab[aria-current="page"] {
   color: var(--text);
   border-bottom-color: var(--accent);
 }
@@ -293,7 +270,7 @@ code, pre {
   border-radius: 999px;
 }
 
-.nav-tab.active .tab-count {
+.nav-tab[aria-current="page"] .tab-count {
   background: var(--accent-soft);
   color: var(--accent);
 }
@@ -353,6 +330,10 @@ code, pre {
   border: 1px solid var(--line);
   border-radius: 14px;
   padding: 1.25rem;
+}
+
+:is(.card, .footer, .hero-title, .repo-crumb, .audience-banner) {
+  overflow-wrap: anywhere;
 }
 
 .card + .card {
@@ -432,13 +413,13 @@ code, pre {
 
 .btn-primary {
   background: var(--accent);
-  color: #04150f;
+  color: var(--on-accent);
   border-color: transparent;
 }
 
 .btn-primary:hover {
-  background: color-mix(in srgb, var(--accent) 88%, #ffffff);
-  color: #04150f;
+  background: color-mix(in srgb, var(--accent) 85%, var(--text));
+  color: var(--on-accent);
 }
 
 .btn-sm {
@@ -481,7 +462,7 @@ code, pre {
 
 .hero-grid {
   display: grid;
-  grid-template-columns: 1.25fr 1fr;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   gap: 1.25rem;
   align-items: stretch;
 }
@@ -801,4 +782,109 @@ th {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 0.75rem;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.nav-tab:focus-visible, .role-btn:focus-visible {
+  outline-offset: -3px;
+  border-radius: 6px;
+}
+
+.waitlist {
+  width: min(460px, 100% - 2rem);
+  max-height: calc(100dvh - 2rem);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.waitlist::backdrop {
+  background: rgb(0 0 0 / 60%);
+}
+
+.waitlist label {
+  display: block;
+  margin: 1.25rem 0 0.4rem;
+  font-weight: 600;
+}
+
+.waitlist .input {
+  font-size: 1rem;
+}
+
+.waitlist [role="alert"] {
+  color: var(--lh-fail);
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+}
+
+.btn:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+@media (max-width: 640px) {
+  .top-header {
+    position: static;
+  }
+  .controls-group, .role-switcher {
+    flex-wrap: wrap;
+  }
+  .role-btn, .icon-btn, .btn {
+    min-height: 2.5rem;
+  }
+  .header-inner {
+    padding: 0.55rem 0.85rem 0;
+  }
+  .header-row {
+    gap: 0.45rem;
+    padding-bottom: 0.45rem;
+  }
+  .main-wrap {
+    padding: 1rem 0.85rem 3rem;
+  }
+  .card {
+    padding: 0.95rem;
+  }
+  .role-btn {
+    padding: 0.25rem 0.48rem;
+    font-size: 0.74rem;
+  }
+  .hero-title {
+    font-size: 1.55rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+  .nav-tab {
+    transition: color 150ms ease, border-color 150ms ease;
+  }
+  .waitlist[open] {
+    animation: enter-dialog 160ms ease-out;
+  }
+}
+
+@keyframes enter-dialog {
+  from { opacity: 0; transform: translateY(6px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .role-btn, .btn, .lh-gauge-arc {
+    transition: none;
+  }
+  .btn:active {
+    transform: none;
+  }
 }

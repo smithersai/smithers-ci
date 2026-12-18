@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react"
+import React, { useEffect, useRef, useState } from "react"
 import { FACTORY_SNAPSHOT } from "./data/generatedSnapshot.ts"
 import { FactoryBoardView } from "./components/FactoryBoardView.tsx"
 import { HomeView, type RoleView } from "./components/HomeView.tsx"
@@ -39,8 +39,6 @@ export function App() {
   const [theme, setTheme] = useState<"dark" | "light">("dark")
   const [todosCount, setTodosCount] = useState(FACTORY_SNAPSHOT.todos.length)
   const [showWaitlist, setShowWaitlist] = useState(false)
-  const [waitlistRepo, setWaitlistRepo] = useState("")
-  const [waitlistSubmitted, setWaitlistSubmitted] = useState(false)
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme)
@@ -72,7 +70,7 @@ export function App() {
     if (typeof window !== "undefined" && window.location.pathname !== nextPath) {
       window.history.pushState({}, "", nextPath)
     }
-    window.scrollTo({ top: 0, behavior: "smooth" })
+    window.scrollTo({ top: 0 })
   }
 
   const handleWikiSlugChange = (nextSlug: string) => {
@@ -115,18 +113,21 @@ export function App() {
               <div className="role-switcher" role="group" aria-label="Audience personalization switcher">
                 <button
                   className={`role-btn ${role === "maintainer" ? "active" : ""}`}
+                  aria-pressed={role === "maintainer"}
                   onClick={() => setRole("maintainer")}
                 >
                   Maintainer
                 </button>
                 <button
                   className={`role-btn ${role === "contributor" ? "active" : ""}`}
+                  aria-pressed={role === "contributor"}
                   onClick={() => setRole("contributor")}
                 >
                   Contributor (3)
                 </button>
                 <button
                   className={`role-btn ${role === "viewer" ? "active" : ""}`}
+                  aria-pressed={role === "viewer"}
                   onClick={() => setRole("viewer")}
                 >
                   Viewer
@@ -135,7 +136,8 @@ export function App() {
               <button
                 className="icon-btn"
                 onClick={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
-                aria-label="Toggle color theme"
+                aria-label="Use light theme"
+                aria-pressed={theme === "light"}
               >
                 {theme === "dark" ? "Light" : "Dark"}
               </button>
@@ -143,22 +145,46 @@ export function App() {
           </div>
 
           <nav className="nav-tabs" aria-label="Repository factory navigation">
-            <button className={`nav-tab ${tab === "home" ? "active" : ""}`} onClick={() => selectTab("home")}>
+            <button
+              className="nav-tab"
+              aria-current={tab === "home" ? "page" : undefined}
+              onClick={() => selectTab("home")}
+            >
               Home
             </button>
-            <button className={`nav-tab ${tab === "audit" ? "active" : ""}`} onClick={() => selectTab("audit")}>
+            <button
+              className="nav-tab"
+              aria-current={tab === "audit" ? "page" : undefined}
+              onClick={() => selectTab("audit")}
+            >
               Lighthouse Audit <span className="tab-count">{auditScore}</span>
             </button>
-            <button className={`nav-tab ${tab === "factory" ? "active" : ""}`} onClick={() => selectTab("factory")}>
+            <button
+              className="nav-tab"
+              aria-current={tab === "factory" ? "page" : undefined}
+              onClick={() => selectTab("factory")}
+            >
               Factory & TODOs <span className="tab-count">{todosCount}</span>
             </button>
-            <button className={`nav-tab ${tab === "wiki" ? "active" : ""}`} onClick={() => selectTab("wiki")}>
+            <button
+              className="nav-tab"
+              aria-current={tab === "wiki" ? "page" : undefined}
+              onClick={() => selectTab("wiki")}
+            >
               Wiki <span className="tab-count">{FACTORY_SNAPSHOT.wiki.pages.length}</span>
             </button>
-            <button className={`nav-tab ${tab === "history" ? "active" : ""}`} onClick={() => selectTab("history")}>
+            <button
+              className="nav-tab"
+              aria-current={tab === "history" ? "page" : undefined}
+              onClick={() => selectTab("history")}
+            >
               Mythical History <span className="tab-count">{FACTORY_SNAPSHOT.history.commits.length}</span>
             </button>
-            <button className={`nav-tab ${tab === "mcp" ? "active" : ""}`} onClick={() => selectTab("mcp")}>
+            <button
+              className="nav-tab"
+              aria-current={tab === "mcp" ? "page" : undefined}
+              onClick={() => selectTab("mcp")}
+            >
               Cloud MCP & Auth <span className="tab-count">{FACTORY_SNAPSHOT.mcpTools.length}</span>
             </button>
           </nav>
@@ -193,84 +219,7 @@ export function App() {
         {tab === "mcp" && <McpAuthConsole snapshot={FACTORY_SNAPSHOT} role={role} />}
       </main>
 
-      {showWaitlist ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Request Smithers Cloud for your repository"
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(0, 0, 0, 0.65)",
-            display: "grid",
-            placeItems: "center",
-            padding: "1rem",
-            zIndex: 60
-          }}
-        >
-          <div className="card" style={{ maxWidth: "460px", width: "100%", boxShadow: "var(--shadow)" }}>
-            <div className="card-head">
-              <div>
-                <h2 className="card-title">Add Your Open-Source Repo to Smithers Cloud</h2>
-                <p className="card-sub">
-                  Get kernel-recorded incremental CI, Lighthouse backpressure reports, Cloud MCP, Wiki, and Mythical History at smithers.sh/org/repo.
-                </p>
-              </div>
-            </div>
-            {waitlistSubmitted ? (
-              <div>
-                <p style={{ color: "var(--lh-pass)", fontWeight: 600 }}>
-                  Request noted for <code>{waitlistRepo}</code>. Self-hosting is open immediately via <code>bunx smithers-ci</code>.
-                </p>
-                <button
-                  className="btn btn-primary"
-                  onClick={() => {
-                    setShowWaitlist(false)
-                    setWaitlistSubmitted(false)
-                    setWaitlistRepo("")
-                  }}
-                >
-                  Done
-                </button>
-              </div>
-            ) : (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  const trimmed = waitlistRepo.trim()
-                  if (trimmed.length > 2) {
-                    setWaitlistSubmitted(true)
-                    void fetch("/api/waitlist", {
-                      method: "POST",
-                      headers: { "content-type": "application/json" },
-                      body: JSON.stringify({ repo: trimmed })
-                    }).catch(() => undefined)
-                  }
-                }}
-              >
-                <label style={{ fontSize: "0.8rem", color: "var(--muted)", display: "block", marginBottom: "0.3rem" }}>
-                  GitHub Repository (org/repo)
-                </label>
-                <input
-                  className="input"
-                  style={{ marginBottom: "0.85rem" }}
-                  placeholder="your-org/your-repo"
-                  value={waitlistRepo}
-                  onChange={(e) => setWaitlistRepo(e.target.value)}
-                />
-                <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem" }}>
-                  <button type="button" className="btn" onClick={() => setShowWaitlist(false)}>
-                    Cancel
-                  </button>
-                  <button type="submit" className="btn btn-primary">
-                    Request Access
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
-      ) : null}
+      {showWaitlist && <WaitlistDialog onClose={() => setShowWaitlist(false)} />}
 
       <footer className="footer">
         <div className="footer-inner">
@@ -295,5 +244,83 @@ export function App() {
         </div>
       </footer>
     </div>
+  )
+}
+
+/** Only the confirmation for the current repository can complete this form. */
+export async function confirmsRequest(response: Response, requested: string) {
+  if (!response.ok) return false
+  const result = await response.json().catch(() => null)
+  return result?.ok === true && result.repo === requested.toLowerCase()
+}
+
+function WaitlistDialog({ onClose }: { onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [repo, setRepo] = useState("")
+  const [status, setStatus] = useState<"idle" | "pending" | "accepted" | "error">("idle")
+  const pending = status === "pending"
+
+  useEffect(() => {
+    dialog.current?.showModal()
+  }, [])
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (pending) return
+    const requested = repo.trim()
+    setStatus("pending")
+    try {
+      const response = await fetch("/api/waitlist", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ repo: requested })
+      })
+      setStatus(await confirmsRequest(response, requested) ? "accepted" : "error")
+    } catch {
+      setStatus("error")
+    }
+  }
+
+  return (
+    <dialog className="card waitlist" ref={dialog} onClose={onClose} aria-labelledby="waitlist-title">
+      <h2 id="waitlist-title" className="card-title">Add Your Open-Source Repo to Smithers Cloud</h2>
+      {status === "accepted" ? (
+        <>
+          <p role="status">Request noted for <code>{repo.trim()}</code>. Self-hosting is open immediately via <code>bunx smithers-ci</code>.</p>
+          <button className="btn btn-primary" autoFocus onClick={() => dialog.current?.close()}>Done</button>
+        </>
+      ) : (
+        <form onSubmit={submit}>
+          <p className="card-sub">
+            Get kernel-recorded incremental CI, Lighthouse backpressure reports, Cloud MCP, Wiki, and Mythical History at smithers.sh/org/repo.
+          </p>
+          <label htmlFor="waitlist-repo">GitHub Repository (org/repo)</label>
+          <input
+            id="waitlist-repo"
+            className="input"
+            placeholder="your-org/your-repo"
+            required
+            maxLength={140}
+            pattern={String.raw`[a-zA-Z0-9_.\-]+/[a-zA-Z0-9_.\-]+`}
+            title="Enter the GitHub owner and repository name separated by a slash"
+            readOnly={pending}
+            value={repo}
+            onChange={(event) => {
+              setRepo(event.target.value)
+              setStatus("idle")
+            }}
+          />
+          {status === "error" && (
+            <p role="alert">We could not confirm your request. Check the repository name and try again.</p>
+          )}
+          <div className="dialog-actions">
+            <button type="button" className="btn" onClick={() => dialog.current?.close()}>Cancel</button>
+            <button type="submit" className="btn btn-primary" disabled={pending}>
+              {pending ? "Requesting…" : "Request Access"}
+            </button>
+          </div>
+        </form>
+      )}
+    </dialog>
   )
 }
