@@ -25,14 +25,14 @@ Replay hashes files in a stable checkout. The component checks assume no concurr
 | `src/trust/ExecutionTrust.ts` | 9943f65a77c93b34b278c00dabf8d2ed8d5f5dd2ff7727de4967d3d3502b0d18 | [FV] Policy.lean checks write eligibility after claim verification |
 | `src/trust/TrustReceipt.ts` | 42db92ca391f11abf52977769b3a62eeffb7207a90b65a1658b4acd09dac4a16 | [ARG] Bind receipts to the verified checkout before accepting gates |
 | `src/wiki/WikiEngine.ts` | 9f6f33f30b143d8c1d657333fe1a013951f450501ef26aa36673896b77ed6400 | [ARG] Review exported data for secret and trust provenance before serialization |
-| `worker/FactoryHubDO.ts` | 315a189c270a33461afc9eaca0db2496bbb62d21becd9db69d1cdf806231009c | [ARG] Validate request authorization before durable state changes |
+| `worker/FactoryHubDO.ts` | 0c5c082d80aef8297a9da127b20c0e6ddf4c238454dd887bef2ddc6476dcd842 | [ARG] Validate request authorization before durable state changes |
 | `worker/index.ts` | 2f8d8862a84a91342188e50304d2d1cbe44f6158a191cb1363b11e24da864f72 | [ARG] Validate request authorization before durable state changes |
 | `bin/smithers-ci.mjs` | 7a4e3d2fd021d92e1c131b661dc0337c8f3fa6d60c028d7b9e557e364d714c12 | [ARG] Delegate argv to CLI without adding credentials |
 | `scripts/check-package.mjs` | c30992dbd70010aada44c3343e3762497856af98b0455869c03997cb09555a5c | [ARG] Run child package commands only in isolated temporary consumers |
 | `scripts/generate-snapshot.ts` | 9477ab595b037dd944b21fba2d0d0c0c0b51b2d3f426f69aa68470abe16c5d62 | [TEST] generate-snapshot.test.ts checks public snapshot provenance |
 | `scripts/mark-bin-executable.mjs` | 4ee722617947d1ac267196b24b7dee5e4a4de62e13b1219dc4f9464702b733bb | [ARG] Restrict generated writes to build outputs |
 | `app/src/App.tsx` | 1310861cc6cf3635739b764d6de4db50f22405347fce6478260cfe61fc2c396d | [ARG] Render snapshot data and submit only a repository name to the same-origin waitlist. Require a matching receipt before showing confirmation. |
-| `app/src/components/FactoryBoardView.tsx` | 6736eaa1430233152895cdc2fd5f369479b4c27e30ce5775ff625eab9aa80e69 | [ARG] Render public snapshot data without granting execution authority |
+| `app/src/components/FactoryBoardView.tsx` | c2878dfa3e253af32b8f679023e7f1c40da7bbaa656afc5bcc52d495ce247a8f | [ARG] Render public snapshot data without granting execution authority |
 | `app/src/components/HomeView.tsx` | 7e37ca90e5557069a1a050bbeb9f157cee65a414861dad2ac14d2ec1e95be72a | [ARG] Render public snapshot data without granting execution authority |
 | `app/src/components/LighthouseAuditView.tsx` | 13855f4de312caf925ce22b56cd2ab34eb4b1a47c85c20c6a0da6e7a2c0dfce4 | [ARG] Render public snapshot data without granting execution authority |
 | `app/src/components/LighthouseGauge.tsx` | b2003b766c9653c3f8fa645ca22b6fb9909e3a44a130a5a4e2c65068bf2835fb | [ARG] Render public snapshot data without granting execution authority |

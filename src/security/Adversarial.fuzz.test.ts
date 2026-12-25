@@ -168,14 +168,16 @@ function createMockDurableSqlStorage() {
       }
       if (q.startsWith("SELECT data_json FROM factory_changesets")) {
         const rows = Array.from(tables.factory_changesets.values()).sort(
-          (a, c) => Number(a.stack_position) - Number(c.stack_position)
+          (a, c) => Number(c.stack_position) - Number(a.stack_position)
         )
         return { toArray: () => rows, rowsWritten: 0 }
       }
-      if (q.startsWith("INSERT OR IGNORE INTO factory_changesets") || q.startsWith("INSERT OR REPLACE INTO factory_changesets")) {
+      if (q.startsWith("INSERT OR IGNORE INTO factory_changesets") || q.startsWith("INSERT INTO factory_changesets")) {
         const id = String(b[0])
-        if (!q.includes("IGNORE") || !tables.factory_changesets.has(id)) {
+        if (!tables.factory_changesets.has(id)) {
           tables.factory_changesets.set(id, { id, stack_position: b[1], data_json: b[2] })
+        } else if (!q.includes("IGNORE")) {
+          throw new Error("UNIQUE constraint failed: factory_changesets.id")
         }
         return { toArray: () => [], rowsWritten: 1 }
       }

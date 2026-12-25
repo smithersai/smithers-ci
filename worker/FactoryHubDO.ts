@@ -282,7 +282,11 @@ export class FactoryHubDO {
       this.issues = issueRows.map((r) => JSON.parse(String(r.data_json)))
     }
 
-    const csRows = this.sql.exec(`SELECT data_json FROM factory_changesets ORDER BY stack_position ASC LIMIT ?`, MAX_DO_HYDRATE_ROWS).toArray()
+    // Load the newest rows, then restore stack order so the last entry is the top of the stack.
+    const csRows = this.sql
+      .exec(`SELECT data_json FROM factory_changesets ORDER BY stack_position DESC LIMIT ?`, MAX_DO_HYDRATE_ROWS)
+      .toArray()
+      .reverse()
     if (csRows.length === 0) {
       for (const item of FACTORY_SNAPSHOT.changesets) {
         this.sql.exec(
@@ -430,6 +434,14 @@ export class FactoryHubDO {
       maxNum = Math.max(maxNum, i.number)
     }
     return maxNum + 1
+  }
+
+  private nextStackPosition(): number {
+    let maxPos = 0
+    for (const c of this.changesets) {
+      maxPos = Math.max(maxPos, c.stackPosition)
+    }
+    return maxPos + 1
   }
 
   private nextPrNumber(): number {
@@ -1053,7 +1065,7 @@ export class FactoryHubDO {
           if (title.length < 3 || !branch) {
             return json({ jsonrpc: "2.0", id, error: { code: -32602, message: "Changeset title and branch are required" } })
           }
-          const pos = this.changesets.length + 1
+          const pos = this.nextStackPosition()
           const cs = {
             id: `cs-${String(pos).padStart(2, "0")}`,
             stackPosition: pos,
@@ -1073,15 +1085,16 @@ export class FactoryHubDO {
             diffSummary,
             updatedAt: new Date().toISOString()
           }
-          this.changesets.push(cs)
           if (this.sql) {
+            // A plain INSERT: a proposal must never replace a stored changeset.
             this.sql.exec(
-              `INSERT OR REPLACE INTO factory_changesets (id, stack_position, data_json) VALUES (?, ?, ?)`,
+              `INSERT INTO factory_changesets (id, stack_position, data_json) VALUES (?, ?, ?)`,
               cs.id,
               cs.stackPosition,
               JSON.stringify(cs)
             )
           }
+          this.changesets.push(cs)
           output = { changeset: cs }
           break
         }

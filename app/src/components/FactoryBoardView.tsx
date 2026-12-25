@@ -249,7 +249,9 @@ export function FactoryBoardView({ snapshot, role, onTodosCountChange }: Factory
   const handleProposeChangeset = async (e: React.FormEvent) => {
     e.preventDefault()
     const title = newCsTitle.trim()
-    const branch = newCsBranch.trim() || `community/stack-${changesets.length + 1}`
+    // The hub lists only the newest changesets, so the count can be lower than the top position.
+    const pos = changesets.reduce((max, c) => Math.max(max, c.stackPosition), 0) + 1
+    const branch = newCsBranch.trim() || `community/stack-${pos}`
     if (title.length < 3) return
     const actor = role === "maintainer" ? "roninjin10" : role === "contributor" ? "alice-dev" : "guest"
     setCsBusy(true)
@@ -269,7 +271,6 @@ export function FactoryBoardView({ snapshot, role, onTodosCountChange }: Factory
         `Stacked ${live.changeset.id} onto Cloudflare SQLite DO as untrusted:community preview (gate stays PREVIEW ONLY until a trusted sandbox certifies).`
       )
     } else {
-      const pos = changesets.length + 1
       setChangesets((prev) => [
         ...prev,
         {
