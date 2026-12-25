@@ -101,7 +101,8 @@ export async function runCli(
   const env = options.env ?? process.env
   const [cmd, sub] = argv
 
-  if (!cmd || cmd === "--help" || cmd === "-h") {
+  // Checked before any command runs, so asking `init`, `audit` or `mcp serve` for help never writes files or starts a server.
+  if (!cmd || argv.includes("--help") || argv.includes("-h")) {
     console.log(
       [
         "smithers-ci: Fast kernel-recorded CI, Lighthouse backpressure audits, Cloud MCP, Wiki, and Mythical History",
@@ -124,7 +125,8 @@ export async function runCli(
         "  smithers-ci mcp [--stdio]                          Run local stdio MCP server (all 21 tools over stdin/stdout JSON-RPC 2.0)",
         "  smithers-ci mcp serve [--port <port>] [--mint-bootstrap] [--subject <id>]",
         "                                                     Run local Streamable HTTP Cloud MCP server",
-        "  smithers-ci store stats                            Inspect shared object store statistics"
+        "  smithers-ci store stats                            Inspect shared object store statistics",
+        "  smithers-ci <command> --help                       Print this help without running the command"
       ].join("\n")
     )
     return 0

@@ -13,7 +13,7 @@ Replay hashes files in a stable checkout. The component checks assume no concurr
 | `src/ci/ReplayEngine.ts` | d989d46cabc27503ac45f2b6deae174307fce78c703fc6d853f173a8ce980419 | [FUZZ] verify/fuzz.ts checks poisoned hits and linked ancestors |
 | `src/ci/WorkflowInventory.ts` | 06e09f414ac0782ab9cbe73a64a0e785cd3974d219139bd25f240f5c0bac696b | [TEST] WorkflowInventory.test.ts flags privileged PR jobs |
 | `src/cli/CheckoutIdentity.ts` | 55ccbabeaa069349998aeb89fdb42c402b38c9f1c9dad0c4e0c7e56081f668b4 | [TEST] audit-cli.test.ts checks provenance. Restrict VCS arguments and strip remote credentials |
-| `src/cli/main.ts` | 829c93160f439cceaf302dad7259c5e3527048530b32f75e3015f21848756dfa | [TEST] audit-cli.test.ts checks ambient secret exclusion from reports |
+| `src/cli/main.ts` | 910ef15d1e53a4a6b4daf8fe7dc03fdbc16ba214e5c024b0dfd68c3523368319 | [TEST] audit-cli.test.ts checks ambient secret exclusion from reports. consumer-project.test.ts checks that help exits before commands run |
 | `src/factory/Audience.ts` | 9f14035ce95a7cdaf3bc1d7459ffb06e81739f4216d3f08b6ec71a6f41bf20c3 | [ARG] Review exported data for secret and trust provenance before serialization |
 | `src/factory/FactoryState.ts` | 7d47364049626f134924e1c1cd6e2815600d49d1b2b3a085df3744c0a47cc378 | [ARG] Review exported data for secret and trust provenance before serialization |
 | `src/history/MythicalHistory.ts` | ac454ac48e485f67db839a8e656fbf41323fb42c129b2a772e6a6979874a2ff9 | [ARG] Review exported data for secret and trust provenance before serialization |

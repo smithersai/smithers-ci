@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -37,6 +37,43 @@ describe("CLI in a project without Smithers CI files", () => {
     await expect(runCli(["--help"], project)).resolves.toBe(0)
     await expect(runCli(["inventory", "--json"], project)).resolves.toBe(0)
     expect(stderr).toEqual([])
+  })
+
+  it.each([
+    ["init"],
+    ["init --force"],
+    ["init --agents"],
+    ["audit"],
+    ["replay"],
+    ["inventory"],
+    ["auth mint"],
+    ["wiki check"],
+    ["home check"],
+    ["history verify"],
+    ["store stats"],
+    ["mcp"],
+    ["mcp serve"]
+  ])("%s prints the usage for --help and -h instead of running", async (command) => {
+    await expect(runCli(["--help"], project)).resolves.toBe(0)
+    const usage = [...stdout]
+    expect(usage.join("\n")).toContain("Commands:")
+
+    for (const flag of ["--help", "-h"]) {
+      stdout.length = 0
+      await expect(runCli([...command.split(" "), flag], project)).resolves.toBe(0)
+      expect(stdout).toEqual(usage)
+      expect(stderr).toEqual([])
+      expect(readdirSync(project)).toEqual([])
+    }
+  })
+
+  it("keeps a hand-written file when init --force is asked for help", async () => {
+    await expect(runCli(["init"], project)).resolves.toBe(0)
+    const flow = join(project, ".smithers", "flows", "ci-verify", "flow.mdx")
+    writeFileSync(flow, "hand written\n", "utf8")
+
+    await expect(runCli(["init", "--force", "--help"], project)).resolves.toBe(0)
+    expect(readFileSync(flow, "utf8")).toBe("hand written\n")
   })
 
   it("prints the 10x+ init brief without writing, then initializes and checks skills + workflows", async () => {
