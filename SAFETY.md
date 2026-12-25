@@ -29,19 +29,19 @@ Replay hashes files in a stable checkout. The component checks assume no concurr
 | `worker/index.ts` | 2f8d8862a84a91342188e50304d2d1cbe44f6158a191cb1363b11e24da864f72 | [ARG] Validate request authorization before durable state changes |
 | `bin/smithers-ci.mjs` | 7a4e3d2fd021d92e1c131b661dc0337c8f3fa6d60c028d7b9e557e364d714c12 | [ARG] Delegate argv to CLI without adding credentials |
 | `scripts/check-package.mjs` | c30992dbd70010aada44c3343e3762497856af98b0455869c03997cb09555a5c | [ARG] Run child package commands only in isolated temporary consumers |
-| `scripts/generate-snapshot.ts` | e7cb1c547622894b3658a8b7906f207c676f4ad8a447815173884de10f6b8510 | [TEST] generate-snapshot.test.ts checks public snapshot provenance |
+| `scripts/generate-snapshot.ts` | 9477ab595b037dd944b21fba2d0d0c0c0b51b2d3f426f69aa68470abe16c5d62 | [TEST] generate-snapshot.test.ts checks public snapshot provenance |
 | `scripts/mark-bin-executable.mjs` | 4ee722617947d1ac267196b24b7dee5e4a4de62e13b1219dc4f9464702b733bb | [ARG] Restrict generated writes to build outputs |
-| `app/src/App.tsx` | ed20fee57f3dd5ebb8b12bc38d2352af4f842112fcc3257ace9cbf0556186388 | [ARG] Render snapshot data and submit only a repository name to the same-origin waitlist. Require a matching receipt before showing confirmation. |
-| `app/src/components/FactoryBoardView.tsx` | 83b98e7b28962736e377f5df1cca225c99845797b418f8c1c5c0d880fdcb912e | [ARG] Render public snapshot data without granting execution authority |
-| `app/src/components/HomeView.tsx` | 0d498b481a0f9447621b69947689f93383d28f5696960ac75cf1f0899f5f71ed | [ARG] Render public snapshot data without granting execution authority |
-| `app/src/components/LighthouseAuditView.tsx` | b94281548d517b0dd5a13689eb0b519870b208a421ce4c1541492d7b86606ca6 | [ARG] Render public snapshot data without granting execution authority |
+| `app/src/App.tsx` | 1310861cc6cf3635739b764d6de4db50f22405347fce6478260cfe61fc2c396d | [ARG] Render snapshot data and submit only a repository name to the same-origin waitlist. Require a matching receipt before showing confirmation. |
+| `app/src/components/FactoryBoardView.tsx` | 6736eaa1430233152895cdc2fd5f369479b4c27e30ce5775ff625eab9aa80e69 | [ARG] Render public snapshot data without granting execution authority |
+| `app/src/components/HomeView.tsx` | 7e37ca90e5557069a1a050bbeb9f157cee65a414861dad2ac14d2ec1e95be72a | [ARG] Render public snapshot data without granting execution authority |
+| `app/src/components/LighthouseAuditView.tsx` | 13855f4de312caf925ce22b56cd2ab34eb4b1a47c85c20c6a0da6e7a2c0dfce4 | [ARG] Render public snapshot data without granting execution authority |
 | `app/src/components/LighthouseGauge.tsx` | b2003b766c9653c3f8fa645ca22b6fb9909e3a44a130a5a4e2c65068bf2835fb | [ARG] Render public snapshot data without granting execution authority |
-| `app/src/components/McpAuthConsole.tsx` | beec298d70c79d1e8c2648c2c4230c2bba0b673903bef2d89300709e44b99a0f | [ARG] Keep bearer material out of snapshots and shared UI state |
-| `app/src/components/MythicalHistoryView.tsx` | adc767b2f0387b165ed2a7b22c5c3a9e1e7d79f514dbfb6c6207a838d3d9fedc | [ARG] Render public snapshot data without granting execution authority |
+| `app/src/components/McpAuthConsole.tsx` | ec436202b2d0ad1f2759f1a9b5a1d7d3aa2dd8f965414201f5ec0e6bb021bd0e | [ARG] Keep bearer material out of snapshots and shared UI state |
+| `app/src/components/MythicalHistoryView.tsx` | 7edda374bc053ae4fe118f401f880f1d334dbc555bd25808f62aa7dcf53f6ba1 | [ARG] Render public snapshot data without granting execution authority |
 | `app/src/components/ReplayShowcaseCard.tsx` | 6bd6131d7a0439a350e4a8721c64e6cc2a90f67f944686cb76c13114101e58a7 | [ARG] Render public snapshot data without granting execution authority |
 | `app/src/components/WikiDiagram.tsx` | ea7f93f4a246b01e77cb4c3709b346244d356581d26215fb681330c16828d6ef | [ARG] Render public snapshot data without granting execution authority |
-| `app/src/components/WikiView.tsx` | 1273287dc79e3a0657d2be156d9c330cbd250d8b061dd58242f2de355becb05e | [ARG] Render public snapshot data without granting execution authority |
-| `app/src/data/FactorySnapshot.ts` | c614e12e50839d1953e0ba2b88b84ca24d11496bfc989179d4bf6b7887c11b14 | [ARG] Render public snapshot data without granting execution authority |
+| `app/src/components/WikiView.tsx` | 1f59cef278e2f2e94a5bd6f0589450240dda230fe7225c987f2408eee581529e | [ARG] Render public snapshot data without granting execution authority |
+| `app/src/data/FactorySnapshot.ts` | d5fd0c4dc4d692ba6a9418552d1c19b26b781be62a4b56fe5fa8a1843f2d33a4 | [ARG] Render public snapshot data without granting execution authority |
 | `app/src/main.tsx` | 4a681ce9bc5026034bbed79d383504cc388a63dae16174b1f75adb6065d0c9b8 | [TEST] audit-cli.test.ts checks ambient secret exclusion from reports |
 | `.github/workflows/ci.yml` | 3dcf4949e0653bec2006bfd8b96b80a7e77297a6d1df6dcc622a39c569e20e03 | [ARG] Check trigger scope, checkout credentials and secret availability |
 | `.github/workflows/fuzz.yml` | 569ad5e0647cdb165e030d84f800eef08035d47bcc0a0d3e77e33b6e5e730293 | [ARG] Check trigger scope, checkout credentials and secret availability |

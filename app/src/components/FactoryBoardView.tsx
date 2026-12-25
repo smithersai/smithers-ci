@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from "react"
-import type { FactorySnapshot } from "../data/FactorySnapshot.ts"
+import type { FactorySnapshot, UiFactorySnapshot } from "../data/FactorySnapshot.ts"
 import type { RoleView } from "./HomeView.tsx"
 
 interface FactoryBoardViewProps {
-  readonly snapshot: FactorySnapshot
+  readonly snapshot: UiFactorySnapshot
   readonly role: RoleView
   readonly onTodosCountChange?: (count: number) => void
 }

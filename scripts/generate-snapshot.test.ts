@@ -4,9 +4,10 @@ import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
+import { build } from "vite"
 import { afterEach, describe, expect, it } from "vitest"
 import { LighthouseAuditView } from "../app/src/components/LighthouseAuditView.tsx"
-import type { FactorySnapshot } from "../app/src/data/FactorySnapshot.ts"
+import type { FactorySnapshot, UiFactorySnapshot } from "../app/src/data/FactorySnapshot.ts"
 import type { BackpressureAuditReport } from "../src/audit/AuditEngine.ts"
 import { renderLighthouseHtml } from "../src/audit/LighthouseHtml.ts"
 
@@ -14,6 +15,7 @@ const REPO_ROOT = resolve(process.cwd())
 const CLI_ENTRY = join(REPO_ROOT, "bin", "smithers-ci.mjs")
 const SNAPSHOT_ENTRY = join(REPO_ROOT, "scripts", "generate-snapshot.ts")
 const SNAPSHOT_MARKER = "export const FACTORY_SNAPSHOT: FactorySnapshot = "
+const UI_SNAPSHOT_MARKER = "export const UI_SNAPSHOT: UiFactorySnapshot = "
 
 // Only source files are present in a fresh checkout.
 const FIXTURE_PATHS = [
@@ -73,6 +75,15 @@ function readSnapshot(root: string): FactorySnapshot {
   const start = text.indexOf(SNAPSHOT_MARKER)
   expect(start, "generatedSnapshot.ts must export FACTORY_SNAPSHOT").toBeGreaterThan(-1)
   return JSON.parse(text.slice(start + SNAPSHOT_MARKER.length)) as FactorySnapshot
+}
+
+function readUiSnapshot(root: string): UiFactorySnapshot {
+  const text = readFileSync(join(root, "app", "src", "data", "generatedSnapshot.ts"), "utf8")
+  const start = text.indexOf(UI_SNAPSHOT_MARKER)
+  const end = text.indexOf(SNAPSHOT_MARKER)
+  expect(start, "generatedSnapshot.ts must export UI_SNAPSHOT").toBeGreaterThan(-1)
+  expect(end, "FACTORY_SNAPSHOT must follow UI_SNAPSHOT").toBeGreaterThan(start)
+  return JSON.parse(text.slice(start + UI_SNAPSHOT_MARKER.length, end)) as UiFactorySnapshot
 }
 
 function readReport(path: string): BackpressureAuditReport {
@@ -177,7 +188,8 @@ describe("Report presentation parity after a fresh checkout", () => {
     const snapshot = readSnapshot(checkout)
     const uiReport = readReport(join(checkout, "app", "public", "lighthouse-audit.json"))
     const uiHtml = readFileSync(join(checkout, "app", "public", "lighthouse-audit.html"), "utf8")
-    const uiMarkup = renderToStaticMarkup(createElement(LighthouseAuditView, { snapshot }))
+    const uiSnapshot = readUiSnapshot(checkout)
+    const uiMarkup = renderToStaticMarkup(createElement(LighthouseAuditView, { snapshot: uiSnapshot }))
     const uiText = visibleText(uiMarkup)
 
     // 2. Same source revision and checkout state on every surface.
@@ -188,6 +200,13 @@ describe("Report presentation parity after a fresh checkout", () => {
     expect(snapshot.repository).toBe(cliReport.repository)
     expect(snapshot.audit).toEqual(uiReport)
     expect(snapshot.untrustedAudit).toEqual(uiReport)
+    // The browser snapshot is the Worker snapshot minus exactly the five fields no view reads.
+    const { untrustedAudit, storeStats, runs, skills, rootInputTracing, ...browserFields } = snapshot
+    for (const workerOnly of [untrustedAudit, storeStats, runs, skills, rootInputTracing]) {
+      expect(workerOnly).toBeDefined()
+    }
+    expect(uiSnapshot).toEqual(browserFields)
+    expect(uiSnapshot.commitSha).toBe(sourceSha)
     expect(headline(uiReport)).toEqual(headline(cliReport))
     for (const artifact of snapshot.artifacts) {
       expect(artifact.commitSha).toBe(sourceSha)
@@ -243,6 +262,25 @@ describe("Report presentation parity after a fresh checkout", () => {
     expect(readSnapshot(checkout).audit.checkoutState).toBe("dirty")
     expect(readSnapshot(checkout).commitSha).not.toBe(sourceSha)
   }, 90_000)
+
+  it("keeps Worker-only snapshot fields out of the browser bundle", async () => {
+    const built = await build({
+      configFile: join(REPO_ROOT, "app", "vite.config.ts"),
+      logLevel: "silent",
+      build: { write: false }
+    })
+    const code = (Array.isArray(built) ? built : [built])
+      .flatMap((result) => ("output" in result ? [...result.output] : []))
+      .map((item) => (item.type === "chunk" ? item.code : ""))
+      .join("\n")
+    const hasKey = (key: string) => new RegExp(`[{,]\\s*"?${key}"?\\s*:`).test(code)
+    // Positive control: the browser snapshot itself is in the bundle.
+    expect(hasKey("historyManifest")).toBe(true)
+    // These names are distinctive enough to show that FACTORY_SNAPSHOT was dropped.
+    for (const key of ["untrustedAudit", "storeStats", "rootInputTracing"]) {
+      expect(hasKey(key), key).toBe(false)
+    }
+  }, 60_000)
 
   it("generates the snapshot before typechecking, testing, serving and building the UI", () => {
     const pkg = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8")) as {

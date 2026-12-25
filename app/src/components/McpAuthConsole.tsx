@@ -1,9 +1,9 @@
 import React, { useState } from "react"
-import type { FactorySnapshot } from "../data/FactorySnapshot.ts"
+import type { UiFactorySnapshot } from "../data/FactorySnapshot.ts"
 import type { RoleView } from "./HomeView.tsx"
 
 interface McpAuthConsoleProps {
-  readonly snapshot: FactorySnapshot
+  readonly snapshot: UiFactorySnapshot
   readonly role: RoleView
 }
 

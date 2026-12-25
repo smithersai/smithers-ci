@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from "react"
-import type { FactorySnapshot } from "../data/FactorySnapshot.ts"
+import type { UiFactorySnapshot } from "../data/FactorySnapshot.ts"
 
 interface MythicalHistoryViewProps {
-  readonly snapshot: FactorySnapshot
+  readonly snapshot: UiFactorySnapshot
 }
 
 export function MythicalHistoryView({ snapshot }: MythicalHistoryViewProps) {
