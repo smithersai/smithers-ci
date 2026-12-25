@@ -49,3 +49,9 @@ export interface FactorySnapshot {
   readonly personOnlyActions: ReadonlyArray<PersonOnlyAction>
   readonly rootInputTracing: ReadonlyArray<RootInputTraceRow>
 }
+
+/** The snapshot the browser ships: everything except the fields no view reads. */
+export type UiFactorySnapshot = Omit<
+  FactorySnapshot,
+  "untrustedAudit" | "storeStats" | "runs" | "skills" | "rootInputTracing"
+>

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react"
-import { FACTORY_SNAPSHOT } from "./data/generatedSnapshot.ts"
+import { UI_SNAPSHOT as FACTORY_SNAPSHOT } from "./data/generatedSnapshot.ts"
 import { FactoryBoardView } from "./components/FactoryBoardView.tsx"
 import { HomeView, type RoleView } from "./components/HomeView.tsx"
 import { LighthouseAuditView } from "./components/LighthouseAuditView.tsx"

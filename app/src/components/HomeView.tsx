@@ -1,11 +1,11 @@
 import React, { useState } from "react"
-import type { FactorySnapshot } from "../data/FactorySnapshot.ts"
+import type { UiFactorySnapshot } from "../data/FactorySnapshot.ts"
 import { LighthouseGauge } from "./LighthouseGauge.tsx"
 
 export type RoleView = "maintainer" | "contributor" | "viewer"
 
 interface HomeViewProps {
-  readonly snapshot: FactorySnapshot
+  readonly snapshot: UiFactorySnapshot
   readonly role: RoleView
   readonly onNavigate: (tab: "home" | "audit" | "factory" | "wiki" | "history" | "mcp") => void
   readonly onRequestWaitlist: () => void

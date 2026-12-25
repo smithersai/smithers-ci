@@ -1,9 +1,9 @@
 import React, { useState } from "react"
-import type { FactorySnapshot } from "../data/FactorySnapshot.ts"
+import type { UiFactorySnapshot } from "../data/FactorySnapshot.ts"
 import { LighthouseGauge } from "./LighthouseGauge.tsx"
 
 interface LighthouseAuditViewProps {
-  readonly snapshot: FactorySnapshot
+  readonly snapshot: UiFactorySnapshot
 }
 
 export function LighthouseAuditView({ snapshot }: LighthouseAuditViewProps) {
