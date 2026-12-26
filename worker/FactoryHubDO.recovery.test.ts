@@ -60,7 +60,14 @@ function createDurableEdge() {
 
   return {
     db,
+    storage,
     post,
+    async rpc(name: string, args: Record<string, unknown>, leaseToken: string) {
+      const res = await post(MCP_PATH,
+        { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } },
+        { authorization: `Bearer ${leaseToken}` })
+      return await res.json() as { error?: { code: number; message: string } }
+    },
     restart() {
       instance = null
     },
@@ -211,4 +218,145 @@ describe("FactoryHubDO recovery over real SQLite storage", () => {
     }
     expect(changesets.slice(-2).map((c) => c.title)).toEqual(["Changeset before", "Changeset after"])
   })
+})
+
+async function writer() {
+  const edge = createDurableEdge()
+  const token = await edge.mint(["issue:create", "issue:comment", "artifact:write:untrusted", "changeset:propose", "todo:draft", "pr:draft"])
+  const { leaseToken } = await (await edge.exchange(token)).json() as { leaseToken: string }
+  return { edge, leaseToken }
+}
+
+it("retries a failed schema initialization on the same object", async () => {
+  const edge = createDurableEdge()
+  const sql = edge.storage.sql!
+  const exec = sql.exec
+  sql.exec = (query, ...params) => {
+    if (query.includes("CREATE TABLE IF NOT EXISTS factory_issues")) throw new Error("schema failure")
+    return exec(query, ...params)
+  }
+  await expect(edge.call("issues_list", {})).rejects.toThrow("schema failure")
+  sql.exec = exec
+  await edge.call("issues_list", {})
+  expect(edge.db.prepare("SELECT count(*) AS n FROM factory_issues").get()?.n).toBeGreaterThan(0)
+})
+
+it("gets and comments on issues outside the newest 200 after recovery", async () => {
+  const { edge, leaseToken } = await writer()
+  const { issue } = await edge.call<{ issue: { number: number } }>("issue_create", { title: "Old issue" }, leaseToken)
+  const insert = edge.db.prepare("INSERT INTO factory_issues VALUES (?, ?)")
+  for (let i = 1; i <= 200; i++) {
+    const number = issue.number + i
+    insert.run(number, JSON.stringify({ ...issue, number }))
+  }
+  edge.restart()
+  expect(await edge.call("issue_get", { number: issue.number })).toEqual({ issue })
+  await edge.call("issue_comment", { number: issue.number, body: "Still here" }, leaseToken)
+  edge.restart()
+  expect(await edge.call("issue_get", { number: issue.number })).toMatchObject({ issue: { comments: [{ body: "Still here" }] } })
+})
+
+it("publishes only committed inserts, comments and replacements to memory", async () => {
+  const { edge, leaseToken } = await writer()
+  const created = await edge.call<{ issue: { number: number } }>("issue_create", { title: "Stored issue" }, leaseToken)
+  await edge.call("artifact_put", { name: "demo", content: "before" }, leaseToken)
+  for (const [table, action, tool, args] of [
+    ["todos", "INSERT", "todo_draft", { title: "Never visible" }],
+    ["issues", "INSERT", "issue_create", { title: "Never visible" }],
+    ["issues", "UPDATE", "issue_comment", { number: created.issue.number, body: "Never visible" }],
+    ["artifacts", "INSERT", "artifact_put", { name: "demo", content: "after" }]
+  ] as const) {
+    const list = () => edge.call(`${table}_list`, {})
+    const before = await list()
+    edge.db.exec(`CREATE TRIGGER fail_write BEFORE ${action} ON factory_${table}
+      BEGIN SELECT RAISE(ABORT, 'write failed'); END;`)
+    await expect(edge.call(tool, args, leaseToken)).rejects.toThrow("write failed")
+    expect(await list()).toEqual(before)
+    edge.db.exec("DROP TRIGGER fail_write")
+    edge.restart()
+    expect(await list()).toEqual(before)
+  }
+})
+
+it.each([1, 65536])("charges persisted community artifacts displaced from the listing (%i bytes)", async (size) => {
+  const { edge, leaseToken } = await writer()
+  const insert = edge.db.prepare("INSERT INTO factory_artifacts VALUES (?, ?, ?, ?)")
+  for (let n = 0; n < 250; n++) {
+    const trusted = n >= 50
+    const key = trusted ? `trusted/fixture/${n}` : `untrusted/fixture/${n}`
+    insert.run(key, String(n).padStart(4, "0"), JSON.stringify({ key, trusted, bytes: size }), null)
+  }
+  edge.restart()
+  await edge.call("artifact_put", { name: "new", content: "x".repeat(size) }, leaseToken)
+  const rows = edge.db.prepare("SELECT meta_json FROM factory_artifacts WHERE key LIKE 'untrusted/%'").all()
+  expect(await edge.call("cache_stats", {})).toMatchObject({
+    stats: { untrustedArtifacts: rows.length }, sources: { artifactCounts: "live", cacheObjectsAndBytes: "build snapshot" }
+  })
+  expect(rows.length).toBeLessThanOrEqual(50)
+  expect(rows.reduce((sum, row) => sum + Number(JSON.parse(String(row.meta_json)).bytes), 0)).toBeLessThanOrEqual(524288)
+  expect(rows.some((row) => JSON.parse(String(row.meta_json)).name === "new")).toBe(true)
+})
+
+it("validates serialized writes, preserving explicit empty content and complete Unicode", async () => {
+  const { edge, leaseToken } = await writer()
+  const name = "note"
+  const stored = () => edge.db.prepare("SELECT content FROM factory_artifacts WHERE key LIKE '%/note'").get()?.content
+  await edge.call("artifact_put", { name, content: "preserve" }, leaseToken)
+  for (const content of [undefined, null, 3]) {
+    expect((await edge.rpc("artifact_put", { name, content }, leaseToken)).error?.code).toBe(-32602)
+    expect(stored()).toBe("preserve")
+  }
+  await edge.call("artifact_put", { name, content: "" }, leaseToken)
+  expect(stored()).toBe("")
+  const title = "x".repeat(199) + "🧪"
+  const body = "\n" + "y".repeat(3998) + "🧪"
+  expect(await edge.call("issue_create", { title, body }, leaseToken)).toMatchObject({ issue: { title, body } })
+  for (const args of [{ title: title + "x" }, { title, body: body + "x" }]) {
+    expect((await edge.rpc("issue_create", args, leaseToken)).error?.message).toMatch(/at most/)
+  }
+})
+
+it("requires the durable tip for an explicit changeset parent", async () => {
+  const { edge, leaseToken } = await writer()
+  const list = () => edge.call<{ changesets: { id: string; stackPosition: number }[] }>("changesets_stack_list", {})
+  const before = await list()
+  const tip = before.changesets.at(-1)!
+  const args = { title: "Next change", branch: "feature", diffSummary: "summary" }
+  for (const parentId of ["absent", before.changesets[0]!.id, `cs-${String(tip.stackPosition + 1).padStart(2, "0")}`]) {
+    expect((await edge.rpc("changeset_propose", { ...args, parentId }, leaseToken)).error?.code).toBe(-32602)
+  }
+  expect(await list()).toEqual(before)
+  expect(await edge.call("changeset_propose", { ...args, parentId: tip.id }, leaseToken))
+    .toMatchObject({ changeset: { parentId: tip.id } })
+})
+
+it("accepts notifications, pings, and advertises only available Worker tools", async () => {
+  const { edge, leaseToken } = await writer()
+  const rpc = (method: string, id?: number) => edge.post(MCP_PATH, { jsonrpc: "2.0", method, id })
+  expect(await (await rpc("initialize", 1)).json()).toHaveProperty("result")
+  const notice = await rpc("notifications/initialized")
+  expect(notice.status).toBe(202)
+  expect(await notice.text()).toBe("")
+  expect(await (await rpc("ping", 2)).json()).toEqual({ id: 2, jsonrpc: "2.0", result: {} })
+  const { result } = await (await rpc("tools/list", 3)).json() as { result: { tools: { name: string }[] } }
+  expect(result.tools).toHaveLength(18)
+  const draft = { title: "Catalog check", body: "Draft text", branch: "feature/catalog", diffSummary: "Catalog diff" }
+  const examples: Record<string, Record<string, unknown>> = {
+    todo_draft: { title: draft.title, body: draft.body },
+    issue_create: { title: draft.title, body: draft.body },
+    issue_get: { number: 1 }, issue_comment: { number: 1, body: draft.body },
+    pull_draft: { title: draft.title, body: draft.body, branch: draft.branch },
+    changeset_propose: { title: draft.title, branch: draft.branch, diffSummary: draft.diffSummary },
+    artifact_put: { name: "catalog-note", content: "sample" }, wiki_read: { slug: "index" }
+  }
+  for (const { name } of result.tools) await edge.call(name, examples[name] ?? {}, leaseToken)
+  for (const name of ["repo_tree", "repo_read_file", "ci_init_plan"]) expect(result.tools.map((tool) => tool.name)).not.toContain(name)
+  expect(result.tools.find((tool) => tool.name === "issue_create")).toMatchObject({
+    inputSchema: { properties: { title: { maxLength: 200 }, body: { maxLength: 4000 } } }
+  })
+  const response = await edge.post(MCP_PATH, { jsonrpc: "2.0", id: 4, method: "tools/call",
+    params: { name: "audit_run", arguments: { storeArtifacts: true } } })
+  expect(await response.json()).toMatchObject({ error: { code: -32602 } })
+  const resultHistory = await edge.call<{ matches: { id: string }[] }>("mythical_history_outline", { query: "sci-recorder-holes" })
+  expect(resultHistory.matches.map((m) => m.id)).toEqual(["m1"])
 })

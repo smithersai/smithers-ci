@@ -7,11 +7,21 @@ export interface SkillTemplateSpec {
   readonly content: (options: { readonly targetSpeedupFactor: number }) => string
 }
 
+interface WorkflowOptions {
+  readonly targetSpeedupFactor: number
+  readonly skillRoots?: readonly string[]
+  readonly initCommand?: string
+}
+
+function skillPaths(roots: readonly string[] = [".agents/skills"], name: string): string {
+  return roots.map((root) => `\`${root}/${name}/SKILL.md\``).join(", ")
+}
+
 export interface WorkflowTemplateSpec {
   readonly id: string
   readonly title: string
   readonly summary: string
-  readonly content: (options: { readonly targetSpeedupFactor: number }) => string
+  readonly content: (options: WorkflowOptions) => string
 }
 
 function renderAccelerateSkill(targetSpeedupFactor: number): string {
@@ -144,7 +154,7 @@ Every acceleration campaign ends with an honest, reproducible receipt:
 `
 }
 
-function renderReviewGatesSkill(): string {
+function renderReviewGatesSkill(targetSpeedupFactor: number): string {
   return `---
 name: smithers-ci-review-gates
 description: >
@@ -204,11 +214,11 @@ Every run of this skill MUST output a concrete **"Code Review Issues That Will N
 4. **Measured cost & false-positive guard:** State runtime overhead (cold and cached) and why developers will appreciate rather than resent the check.
 5. **Proof it catches the bug:** Cite the unit/integration test or check invocation proving the bad pattern fails deterministically.
 
-Never add slow, flaky, or pedantic gates that slow down the 10x CI budget or frustrate contributors. Every gate must earn its place by saving real human review cycles at near-zero wall-time cost.
+Never add slow, flaky, or pedantic gates that slow down the ${targetSpeedupFactor}x CI budget or frustrate contributors. Every gate must earn its place by saving real human review cycles at near-zero wall-time cost.
 `
 }
 
-function renderAccelerateFlow(targetSpeedupFactor: number): string {
+function renderAccelerateFlow({ targetSpeedupFactor, skillRoots }: WorkflowOptions): string {
   const goal = `${targetSpeedupFactor}x`
   return `---
 id: ci-accelerate
@@ -220,7 +230,7 @@ ${GENERATED_MARKDOWN_HEADER}
 
 # ${goal}+ CI Acceleration Workflow
 
-Load \`.agents/skills/smithers-ci-10x/SKILL.md\` and \`.smithers/ci-acceleration.json\` before making any changes.
+Load ${skillPaths(skillRoots, "smithers-ci-10x")} and \`.smithers/ci-acceleration.json\` before making any changes.
 
 ## Phase 1: Baseline, Profile, and ${goal} Budget
 
@@ -259,7 +269,7 @@ Load \`.agents/skills/smithers-ci-10x/SKILL.md\` and \`.smithers/ci-acceleration
 `
 }
 
-function renderReviewGatesFlow(): string {
+function renderReviewGatesFlow({ targetSpeedupFactor, skillRoots }: WorkflowOptions): string {
   return `---
 id: ci-review-gates
 title: Automated Code Review Issue Elimination
@@ -270,7 +280,7 @@ ${GENERATED_MARKDOWN_HEADER}
 
 # Code Review Issue Elimination Workflow
 
-Load \`.agents/skills/smithers-ci-review-gates/SKILL.md\` and \`.smithers/ci-acceleration.json\` before editing.
+Load ${skillPaths(skillRoots, "smithers-ci-review-gates")} and \`.smithers/ci-acceleration.json\` before editing.
 
 ## Phase 1: Mine Recurring Review Findings
 
@@ -281,7 +291,7 @@ Load \`.agents/skills/smithers-ci-review-gates/SKILL.md\` and \`.smithers/ci-acc
 ## Phase 2: Select High-Signal, Developer-Friendly Gates
 
 1. Keep only checks that are deterministic, low-false-positive, fast (< 2s cached), and produce clear one-line fix guidance.
-2. Reject subjective style nitpicks or slow uncached checks that would hurt the 10x CI budget or frustrate authors.
+2. Reject subjective style nitpicks or slow uncached checks that would hurt the ${targetSpeedupFactor}x CI budget or frustrate authors.
 
 ## Phase 3: Wire Cached Gates & Negative Proofs
 
@@ -291,7 +301,7 @@ Load \`.agents/skills/smithers-ci-review-gates/SKILL.md\` and \`.smithers/ci-acc
 
 ## Phase 4: Emit the "Code Review Issues That Will No Longer Happen" Report
 
-1. Update \`.smithers/ci-acceleration.json\` and summarize for maintainers:
+1. Append findings and measured results to the user-maintained \`.smithers/ci-review-evidence.md\`. Leave the generated plan unchanged. Include these details for maintainers.
    - Exact recurring code review comment eliminated
    - Repo evidence (files, workflows, configs, or historical commits)
    - Automated gate name, command, and measured runtime cost
@@ -299,7 +309,7 @@ Load \`.agents/skills/smithers-ci-review-gates/SKILL.md\` and \`.smithers/ci-acc
 `
 }
 
-function renderVerifyFlow(targetSpeedupFactor: number): string {
+function renderVerifyFlow({ targetSpeedupFactor, initCommand = `smithers-ci init --agents agents --target-speedup ${targetSpeedupFactor}` }: WorkflowOptions): string {
   const goal = `${targetSpeedupFactor}x`
   return `---
 id: ci-verify
@@ -313,7 +323,7 @@ ${GENERATED_MARKDOWN_HEADER}
 
 Run this flow on pull requests and merges to ensure CI never regresses in speed, correctness, or review-gate coverage.
 
-1. Run \`smithers-ci init --check\` to verify skills, workflows, and \`.smithers/ci-acceleration.json\` have not drifted.
+1. Run \`${initCommand} --check\` to verify skills, workflows, and \`.smithers/ci-acceleration.json\` have not drifted.
 2. Run \`smithers-ci inventory\` to enforce zero untrusted PR secret exposure and \`persist-credentials: false\` on every job.
 3. Run \`smithers-ci replay\` to simulate cache reuse. Run the real baseline and candidate suites on identical inputs. Compare test names, outcomes and elapsed times before reporting parity or progress toward the ${goal} goal.
 4. Run \`smithers-ci audit\` (untrusted preview on community PRs, trusted sandbox on maintainer/merge gates) to verify Lighthouse backpressure scores.
@@ -334,7 +344,7 @@ export const SHIPPED_SKILLS: ReadonlyArray<SkillTemplateSpec> = [
     title: "Smithers CI Review-Gate Elimination",
     description:
       "Converts recurring human code review catches into fast, deterministic, cached CI gates and reports the exact review issues that will no longer happen.",
-    content: () => renderReviewGatesSkill()
+    content: ({ targetSpeedupFactor }) => renderReviewGatesSkill(targetSpeedupFactor)
   }
 ]
 
@@ -344,20 +354,20 @@ export const SHIPPED_WORKFLOWS: ReadonlyArray<WorkflowTemplateSpec> = [
     title: "10x+ CI Acceleration Campaign",
     summary:
       "Measure baseline CI, kill cache busters, break monoliths and import cycles, shard slow suites, and verify >= 10x speedup with zero mismatches.",
-    content: ({ targetSpeedupFactor }) => renderAccelerateFlow(targetSpeedupFactor)
+    content: renderAccelerateFlow
   },
   {
     id: "ci-review-gates",
     title: "Automated Code Review Issue Elimination",
     summary:
       "Mine recurring review pain, wire fast deterministic cached CI gates, and report the exact code review issues that will no longer happen.",
-    content: () => renderReviewGatesFlow()
+    content: renderReviewGatesFlow
   },
   {
     id: "ci-verify",
     title: "Continuous Speedup & Review-Gate Verification",
     summary:
       "Guard initialized skills/workflows, untrusted PR security boundaries, 0-mismatch replay parity, and Lighthouse backpressure scores.",
-    content: ({ targetSpeedupFactor }) => renderVerifyFlow(targetSpeedupFactor)
+    content: renderVerifyFlow
   }
 ]

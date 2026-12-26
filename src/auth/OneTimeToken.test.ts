@@ -1,7 +1,7 @@
-import { mkdtempSync, statSync } from "node:fs"
+import { readFileSync, readdirSync, rmSync, mkdtempSync, statSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, onTestFinished, vi } from "vitest"
 import {
   OneTimeTokenStore,
   computePkceS256Challenge,
@@ -9,6 +9,18 @@ import {
   intersectScopes,
   writeTokenFile
 } from "./OneTimeToken.ts"
+
+const io = vi.hoisted(() => ({ failReceipt: false, shortWrite: false }))
+vi.mock("node:fs", async (load) => {
+  const fs = await load<typeof import("node:fs")>()
+  return {
+    ...fs,
+    writeSync(fd: number, data: Buffer, offset: number, length: number) {
+      if (io.failReceipt && data[0] === 123 && offset > 0) throw new Error("receipt failure")
+      return fs.writeSync(fd, data, offset, io.shortWrite ? Math.min(length, 5) : length)
+    }
+  }
+})
 
 describe("OneTimeTokenStore", () => {
   it("mints a single-use token, burns it on first redemption, and rejects replay", () => {
@@ -92,6 +104,7 @@ describe("OneTimeTokenStore", () => {
 
   it("writes mode-600 token files and refuses overwriting existing files", () => {
     const dir = mkdtempSync(join(tmpdir(), "smithers-ci-token-"))
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
     const store = new OneTimeTokenStore()
     const minted = store.mint({
       repository: "smithersai/smithers-ci",
@@ -102,7 +115,15 @@ describe("OneTimeTokenStore", () => {
     })
 
     const outPath = join(dir, "sandbox-token")
+    io.shortWrite = true
+    io.failReceipt = true
+    onTestFinished(() => { io.shortWrite = false; io.failReceipt = false })
+    expect(() => writeTokenFile(outPath, minted)).toThrow(/receipt failure/)
+    expect(readdirSync(dir)).toEqual([])
+    io.failReceipt = false
     const { tokenPath, receiptPath } = writeTokenFile(outPath, minted)
+    expect(readFileSync(tokenPath, "utf8")).toBe(`${minted.rawToken}\n`)
+    expect(JSON.parse(readFileSync(receiptPath, "utf8")).id).toBe(minted.id)
     expect(statSync(tokenPath).mode & 0o777).toBe(0o600)
     expect(statSync(receiptPath).mode & 0o777).toBe(0o600)
     expect(() => writeTokenFile(outPath, minted)).toThrow(/overwrite/)

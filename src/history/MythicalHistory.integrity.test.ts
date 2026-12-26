@@ -53,7 +53,8 @@ describe("Mythical History integrity", () => {
     const seed = history(commit("m1", "e1", 1, [SHA_A.toUpperCase()]), commit("m2", "e2", 1))
     const seq = new MythicalHistorySequencer(seed)
     expect(seq.apply({ type: "commit.fold", id: "m2", sha: ` ${SHA_A} `, message: "again" })).toEqual({ ok: true, seq: 7 })
-    expect(seq.snapshot()).toEqual(seed)
+    expect(seq.snapshot()).toEqual(history(commit("m1", "e1", 1, [SHA_A]), commit("m2", "e2", 1)))
+    expect(seed.commits[0]?.foldedRealCommits[0]?.sha).toBe(SHA_A.toUpperCase())
   })
 
   it("leaves the seed and earlier snapshots untouched by later intents", () => {
@@ -90,9 +91,20 @@ describe("Mythical History integrity", () => {
     const m2 = commit("m2", "e1", 2)
     const base = hashes(m2)
     const { foldedRealCommits } = commit("m2", "e1", 2, [SHA_B])
-    for (const edit of [{ title: "Reworded" }, { state: "working" as const }, { foldedRealCommits }]) {
+    for (const edit of [{ title: "Reworded" }, { state: "working" as const }, { state: "landed" as const, foldedRealCommits }]) {
       const next = hashes({ ...m2, ...edit })
       expect(next.map((hash, i) => hash === base[i])).toEqual([true, false, false])
     }
   })
+})
+
+it("allocates beyond sparse seeds and normalizes folds in lookup, verification and search", () => {
+  const seed = history({ ...commit("m2", "e1", 7, [`  ${SHA_A.toUpperCase()} `]), lane: "build-lane" })
+  const seq = new MythicalHistorySequencer(seed)
+  expect(seq.search(SHA_A)).toHaveLength(1)
+  expect(seq.search("BUILD-LANE")).toHaveLength(1)
+  seq.apply({ type: "commit.plan", epicId: "e1", title: "Next" })
+  expect(seq.snapshot().commits.at(-1)).toMatchObject({ id: "m3", rank: 8 })
+  expect(seq.apply({ type: "commit.fold", id: "m3", sha: SHA_A, message: "" })).toEqual({ ok: true, seq: 8 })
+  expect(verifyMythicalHistory(history(seed.commits[0]!, commit("m3", "e1", 8, [SHA_A]))).valid).toBe(false)
 })

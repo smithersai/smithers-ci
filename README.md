@@ -30,7 +30,7 @@ Smithers CI is the general-purpose incremental CI, replay, and backpressure laye
 - **VibeLang ([vibelang.sh](https://vibelang.sh), `smithersai/vibelang`) & Hub ([`smithersai/hub`](https://github.com/smithersai/hub)):** Power the domain language layer for `.vibe` workflows and the Layer 1 content-addressed VCS and sandbox storage substrate underneath Smithers Cloud.
 ## Use Purely as an Agent Skill or MCP Server
 
-You can use Smithers CI directly from Claude Code, Codex CLI, Cursor, or Antigravity as plain Markdown **Agent Skills** or over **local stdio / remote Streamable HTTP MCP** (all 21 tools):
+You can use Smithers CI directly from Claude Code, Codex CLI, Cursor, or Antigravity as plain Markdown **Agent Skills** or over **local stdio / remote Streamable HTTP MCP**.
 
 ### Install the Agent Skills
 
@@ -46,7 +46,7 @@ curl -fsSL https://smithers-ci-factory.willcory10.workers.dev/skills/smithers-ci
 
 ### Connect local stdio MCP
 
-Run all 21 tools over stdin/stdout JSON-RPC 2.0 in any local repository with zero HTTP server (`repo_tree`, `repo_read_file`, `ci_init_plan`, live `audit_run`, wiki, history, trust policy):
+Run 15 public read tools over stdin/stdout JSON-RPC 2.0 in any local repository with zero HTTP server (`repo_tree`, `repo_read_file`, `ci_init_plan`, live `audit_run`, wiki, history, trust policy):
 
 - **Claude Code:** `claude mcp add smithers-ci -- node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs mcp`
 - **Codex CLI:** `codex mcp add smithers-ci -- node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs mcp`
@@ -67,6 +67,8 @@ Run all 21 tools over stdin/stdout JSON-RPC 2.0 in any local repository with zer
 - **Factory Worker endpoint:** `https://smithers-ci-factory.willcory10.workers.dev/mcp` (and `/smithersai/smithers-ci/mcp`)
 - **Claude Code:** `claude mcp add --transport http smithers-ci https://smithers-ci-factory.willcory10.workers.dev/mcp`
 - **Codex CLI:** `codex mcp add smithers-ci --url https://smithers-ci-factory.willcory10.workers.dev/mcp`
+
+The Worker has 18 tools. It serves a precomputed audit, and filesystem reads and initialization planning require a local checkout. Local HTTP supports all 21 tools including scoped writes. Restart the local server after changing revision or history.
 
 See [`SKILL.md`](./SKILL.md) for the complete 21-tool catalog, `smo_` PKCE auth flow, and person-only boundaries.
 
@@ -103,15 +105,17 @@ bun run bench
 # Verify the Lean 4 formal specification (26 in-repo theorems, 0 sorry, 0 custom axioms)
 bun run formal:check
 
-# Mint a single-use sandbox token
-node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs auth mint \
-  --subject sandbox:cfbox-01 \
-  --tier trusted:sandbox
+# Start a loopback server that issues and redeems its own bootstrap
+node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs mcp serve --mint-bootstrap
 
 # Start the local Cloud MCP server or UI
 bun run mcp:serve
 bun run dev:ui
 ```
+
+Keep the issuing process running and exchange the bootstrap at the loopback URL it prints. Keep its output private. Standalone `auth mint --demo` only demonstrates issuance and file formatting. Its output cannot be redeemed. For an explicitly local browser simulation, open `/factory?preview=1` or `/mcp?preview=1`. Live writes require confirmation from the Worker.
+
+Audit JSON and HTML share one store transaction. The `--out` directory holds a separate export. On a verified checkout, `store prune-audits` removes the current local actor's untrusted audit pairs for other revisions. Keep any needed reports before pruning. All local clients sharing a store should be upgraded together.
 
 ### Generated snapshot
 
@@ -125,7 +129,7 @@ The Factory UI and the worker read `app/src/data/generatedSnapshot.ts`. That mod
 - **Shared Smithers Cloud Object Store (`src/store/ObjectStore.ts`):** Content-addressed `/ac` and `/cas` remote cache (`https://build.smithers.sh`) plus R2 artifact storage (`http://artifacts.smithers.internal`). Every read verifies SHA-256 integrity.
 - **Three-Tier Execution Trust (`src/trust/ExecutionTrust.ts`):** Accepts gate-clearing results and shared cache writes only from verified maintainers (`roninjin10`) or attested Smithers sandboxes (`cfbox-*`, `gate-*`, `nyc-01-*`, `nyc-02-*`). Community contributors are actively encouraged to run untrusted checks locally and on PRs with full warm-cache reads, while structurally prevented from poisoning the cache or skipping gates.
 - **Lighthouse Backpressure Audit (`src/audit/AuditEngine.ts` + `LighthouseHtml.ts`):** Grades every run from 0 to 100 across six weighted categories (Correctness, Cache & Speed, Security & Trust, Formal & Fuzz Assurance, Wiki & Docs Freshness, and Release & Cloud Readiness) with animated SVG gauges, timing waterfalls, and root-input tracing.
-- **Authenticated Cloud MCP & One-Time Sandbox Auth (`src/auth/OneTimeToken.ts` + `src/mcp/McpServer.ts`):** Exposes 21 Streamable HTTP MCP tools for 10x CI init planning, artifacts, TODOs, issues, PRs, stacked changesets, wiki, and mythical history. Mints single-use `smo_` tokens stored strictly as SHA-256 digests with PKCE S256 and hard person-only boundaries.
+- **Authenticated Cloud MCP & One-Time Sandbox Auth (`src/auth/OneTimeToken.ts` + `src/mcp/McpServer.ts`):** Exposes 21 local Streamable HTTP MCP tools for 10x CI init planning, artifacts, TODOs, issues, PRs, stacked changesets, wiki, and mythical history. Mints single-use `smo_` tokens stored strictly as SHA-256 digests with PKCE S256 and hard person-only boundaries.
 - **Personalized Coding Factory UI (`app/` + `.smithers/home.json`):** Tailored as a product manager for Maintainers, Contributors (anyone with at least 1 contribution), and Viewers.
 - **Obsidian Wiki & Mythical History (`wiki/` + `history/`):** Ten visual-first wiki pages with verified backlinks plus a deterministic linear Mythical History folding real commits.
 - **Lean 4 Formal Verification (`formal/SmithersCiFormal.lean`):** 26 machine-checked Lean 4.32.0 theorems (`bun run formal:check` / `cd formal && lake build`, zero `sorry`, zero custom axioms) proving untrusted pull-request trigger isolation (no privileged secrets or cache-write grants on `pull_request` / `pull_request_target`, universal `persist-credentials: false` on every `actions/checkout` step, and fail-closed `ExecutionTrust` downgrade).
@@ -143,7 +147,7 @@ The Factory UI and the worker read `app/src/data/generatedSnapshot.ts`. That mod
 
 ## Check the npm package
 
-Run `bun install --frozen-lockfile` and `bun run check:package` to build and test the tarball in `dist/npm/`. The check installs it in a fresh project, verifies each public export and its declarations, and runs CLI help and inventory. It also runs the wiki, history and home checks in that project, which has none of those files, and runs the bin straight from the unpacked tarball. Add `--offline` to `node scripts/check-package.mjs` to install from the npm cache.
+The tarball includes the compiled CLI and library. The UI ships separately with the Worker. Run `bun install --frozen-lockfile` and `bun run check:package` to build and test the tarball in `dist/npm/`. The check installs it in a fresh project, verifies each public export and its declarations, and runs CLI help and inventory. It also runs the wiki, history and home checks in that project, which has none of those files, and runs the bin straight from the unpacked tarball. Add `--offline` to `node scripts/check-package.mjs` to install from the npm cache.
 
 ## Verification and replay measurements
 

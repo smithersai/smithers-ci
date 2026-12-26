@@ -144,12 +144,23 @@ function createMockDurableSqlStorage() {
       if (q.startsWith("SELECT COUNT(*) AS cnt FROM waitlist_requests")) {
         return { toArray: () => [{ cnt: tables.waitlist_requests.size }], rowsWritten: 0 }
       }
+      if (q === "SELECT MAX(seq) AS seq, MAX(CAST(substr(id, 6) AS INTEGER)) AS suffix FROM factory_todos") {
+        const rows = Array.from(tables.factory_todos.values())
+        const seq = rows.length ? Math.max(...rows.map(row => Number(row.seq))) : null
+        const suffix = rows.length ? Math.max(...rows.map(row => parseInt(String(row.id).slice(5), 10) || 0)) : null
+        return { toArray: () => [{ seq, suffix }], rowsWritten: 0 }
+      }
+      if (q === "SELECT MAX(number) AS n FROM factory_issues") {
+        const n = tables.factory_issues.size ? Math.max(...tables.factory_issues.keys()) : null
+        return { toArray: () => [{ n }], rowsWritten: 0 }
+      }
       if (q.startsWith("SELECT data_json FROM factory_todos")) {
         const rows = Array.from(tables.factory_todos.values()).sort((a, c) => Number(c.seq) - Number(a.seq))
         return { toArray: () => rows, rowsWritten: 0 }
       }
-      if (q.startsWith("INSERT OR IGNORE INTO factory_todos") || q.startsWith("INSERT OR REPLACE INTO factory_todos")) {
+      if (q.startsWith("INSERT INTO factory_todos") || q.startsWith("INSERT OR IGNORE INTO factory_todos") || q.startsWith("INSERT OR REPLACE INTO factory_todos")) {
         const id = String(b[0])
+        if (q.startsWith("INSERT INTO") && tables.factory_todos.has(id)) throw new Error("duplicate key")
         if (!q.includes("IGNORE") || !tables.factory_todos.has(id)) {
           tables.factory_todos.set(id, { id, seq: b[1], data_json: b[2] })
         }
@@ -159,8 +170,9 @@ function createMockDurableSqlStorage() {
         const rows = Array.from(tables.factory_issues.values()).sort((a, c) => Number(c.number) - Number(a.number))
         return { toArray: () => rows, rowsWritten: 0 }
       }
-      if (q.startsWith("INSERT OR IGNORE INTO factory_issues") || q.startsWith("INSERT OR REPLACE INTO factory_issues")) {
+      if (q.startsWith("INSERT INTO factory_issues") || q.startsWith("INSERT OR IGNORE INTO factory_issues") || q.startsWith("INSERT OR REPLACE INTO factory_issues")) {
         const num = Number(b[0])
+        if (q.startsWith("INSERT INTO") && tables.factory_issues.has(num)) throw new Error("duplicate key")
         if (!q.includes("IGNORE") || !tables.factory_issues.has(num)) {
           tables.factory_issues.set(num, { number: num, data_json: b[1] })
         }

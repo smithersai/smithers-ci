@@ -1,3 +1,4 @@
+import { textLimits } from "./WorkerLimits.ts"
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs"
 import { join, relative, resolve, sep } from "node:path"
 import { runBackpressureAudit } from "../audit/AuditEngine.ts"
@@ -90,6 +91,8 @@ export interface McpServerContext {
   readonly store: SharedObjectStore
   readonly tokens: OneTimeTokenStore
   readonly factory: FactoryState
+  readonly checkCheckout?: () => void
+  readonly transport?: "stdio" | "http"
   readonly history: MythicalHistorySequencer
 }
 
@@ -276,6 +279,29 @@ export const MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     }
   }
 ]
+
+const snapshotAudit = {
+  ...MCP_TOOLS.find((tool) => tool.name === "audit_run")!,
+  description: "Read the precomputed audit. Artifact storage is unavailable.",
+  inputSchema: { type: "object", properties: {}, additionalProperties: false }
+}
+
+const STDIO_TOOLS = MCP_TOOLS.filter((tool) => tool.requiredScope === null).map((tool) =>
+  tool.name === "audit_run" ? { ...snapshotAudit, description: "Run the local audit without storing reports." } : tool
+)
+
+export const WORKER_TOOLS = MCP_TOOLS
+  .filter((tool) => !["repo_tree", "repo_read_file", "ci_init_plan"].includes(tool.name))
+  .map((tool) => {
+    if (tool.name === "audit_run") return snapshotAudit
+    const properties = { ...tool.inputSchema.properties as Record<string, object> }
+    for (const [field, maxLength] of Object.entries(textLimits[tool.name] ?? {})) {
+      properties[field] = { ...properties[field], maxLength }
+    }
+    if (tool.name === "issue_create") properties.labels = { type: "array", maxItems: 10, items: { type: "string", maxLength: 40 } }
+    if (tool.name === "pull_draft") properties.changesetIds = { ...properties.changesetIds, maxItems: 20 }
+    return { ...tool, inputSchema: { ...tool.inputSchema, properties } }
+  })
 
 function walkRepoFiles(
   root: string,
@@ -468,8 +494,9 @@ export class SmithersCloudMcpServer {
           capabilities: {
             tools: { listChanged: false }
           },
-          instructions:
-            "Smithers CI Cloud MCP server. Public reads work anonymously. Write actions require a scoped lease redeemed from a one-time smo_ token. Person-only actions (pr/merge, todo/commit, release/publish, secrets/write) are never callable by agents."
+          instructions: this.ctx.transport === "stdio"
+            ? "Local read-only tools. Use mcp serve for scoped writes."
+            : "Smithers CI Cloud MCP server. Public reads work anonymously. Write actions require a scoped lease redeemed from a one-time smo_ token. Person-only actions (pr/merge, todo/commit, release/publish, secrets/write) are never callable by agents."
         }
       }
     }
@@ -487,7 +514,7 @@ export class SmithersCloudMcpServer {
         jsonrpc: "2.0",
         id,
         result: {
-          tools: MCP_TOOLS.map(({ name, description, inputSchema }) => ({
+          tools: (this.ctx.transport === "stdio" ? STDIO_TOOLS : MCP_TOOLS).map(({ name, description, inputSchema }) => ({
             name,
             description,
             inputSchema
@@ -539,6 +566,7 @@ export class SmithersCloudMcpServer {
 
       const execution = executionFromLease(lease, this.ctx)
       try {
+        this.ctx.checkCheckout?.()
         const output = this.executeTool(toolName, args, execution, lease)
         return {
           jsonrpc: "2.0",
@@ -648,17 +676,11 @@ export class SmithersCloudMcpServer {
           const writeExec = canWriteTrusted
             ? execution
             : downgradeToUntrusted(execution, "lease lacks artifact:write:trusted scope")
-          const jsonMeta = this.ctx.store.putArtifact("lighthouse-audit.json", JSON.stringify(report, null, 2), {
-            contentType: "application/json",
-            visibility: "public",
-            execution: writeExec
-          })
-          const htmlMeta = this.ctx.store.putArtifact("lighthouse-audit.html", renderLighthouseHtml(report), {
-            contentType: "text/html; charset=utf-8",
-            visibility: "public",
-            execution: writeExec
-          })
-          stored = { jsonKey: jsonMeta.key, htmlKey: htmlMeta.key }
+          const pair = this.ctx.store.putArtifacts([
+            { name: "lighthouse-audit.json", data: JSON.stringify(report, null, 2), contentType: "application/json" },
+            { name: "lighthouse-audit.html", data: renderLighthouseHtml(report), contentType: "text/html; charset=utf-8" }
+          ], writeExec)
+          stored = { jsonKey: pair[0]!.key, htmlKey: pair[1]!.key }
         }
         return { report, stored }
       }
@@ -674,8 +696,11 @@ export class SmithersCloudMcpServer {
         }
       }
       case "artifact_put": {
-        const artifactName = String(args.name ?? "")
-        const content = String(args.content ?? "")
+        if (typeof args.name !== "string" || typeof args.content !== "string") {
+          throw new Error("Artifact name and content must be strings")
+        }
+        const artifactName = args.name
+        const content = args.content
         const contentType = typeof args.contentType === "string" ? args.contentType : "text/plain; charset=utf-8"
         const visibility = args.visibility === "private" ? "private" : "public"
         // Destination MUST match BOTH trust tier AND explicit artifact:write:trusted scope.
@@ -758,7 +783,7 @@ export class SmithersCloudMcpServer {
           {
             title: String(args.title ?? ""),
             branch: String(args.branch ?? ""),
-            parentId: typeof args.parentId === "string" ? args.parentId : null,
+            parentId: args.parentId as string | undefined,
             diffSummary: String(args.diffSummary ?? "")
           },
           execution
@@ -786,8 +811,12 @@ export class SmithersCloudMcpServer {
       }
       case "mythical_history_outline": {
         const query = typeof args.query === "string" ? args.query : ""
+        const snapshot = this.ctx.history.snapshot()
+        if (this.ctx.checkCheckout && snapshot.repository !== this.ctx.repository) {
+          throw new Error("History belongs to a different repository. Correct the history seed and restart the MCP server.")
+        }
         return {
-          snapshot: this.ctx.history.snapshot(),
+          snapshot,
           matches: query ? this.ctx.history.search(query) : undefined,
           manifest: this.ctx.history.exportManifest()
         }

@@ -1,3 +1,5 @@
+import { spawn } from "node:child_process"
+import { DatabaseSync } from "node:sqlite"
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -98,5 +100,86 @@ describe("SharedObjectStore action cache records", () => {
     writeFileSync(fresh.recordPath, readFileSync(warm.recordPath))
     expect(warm.store.getActionCache(KEY)?.payload.toString()).toBe("payload")
     expect(fresh.store.getActionCache(KEY)).toBeNull()
+  })
+})
+
+describe("artifact index transactions", () => {
+  it.each(["null", "{}", "[null]", '[{"name":"a"}]', "[bad"])("preserves corrupt index bytes %s", (raw) => {
+    const { store, put } = setup()
+    const path = join(store.rootDir, "artifacts-index.json")
+    writeFileSync(path, raw)
+    expect(() => put("alice", "a", "text")).toThrow(/Corrupt artifact index/)
+    expect(readFileSync(path, "utf8")).toBe(raw)
+  })
+
+  it("keeps shared blobs and pinned CAS data, and reclaims retired content", () => {
+    const { store, put } = setup()
+    const shared = put("bob", "b", "old")
+    put("alice", "a", "old")
+    for (let i = 0; i < 25; i++) put("alice", "a", String(i))
+    expect(store.stats().untrustedCasObjects).toBe(2)
+    expect(store.getArtifact(shared.key)?.data.toString()).toBe("old")
+    put("bob", "b", "24")
+    expect(store.stats().untrustedCasObjects).toBe(1)
+
+    const trusted = execution("builder", true)
+    const options = { execution: trusted, contentType: "text/plain" }
+    const pinned = store.putArtifact("a", "pinned", options)
+    store.putCas("pinned", trusted)
+    store.putArtifact("a", "next", options)
+    store.putArtifact("a", "new", options)
+    expect(store.getCas(pinned.sha256)?.toString()).toBe("pinned")
+    expect(store.stats().casObjects).toBe(2)
+  })
+
+  it("preflights both reports and prunes only previous reports by this actor", () => {
+    const { store } = setup(100)
+    const item = (name: string) => ({ name, contentType: "text/plain", data: "" })
+    const reports = [item("lighthouse-audit.json"), item("lighthouse-audit.html")]
+    const old = { ...execution("alice"), commitSha: "1".repeat(40) }
+    store.putArtifacts([...reports, ...Array.from({ length: 97 }, (_, i) => item(`file-${i}`))], old)
+    store.putArtifacts(reports, execution("bob"))
+    const before = store.listArtifacts()
+    expect(() => store.putArtifacts(reports, execution("alice"))).toThrow(/prune-audits/)
+    expect(store.listArtifacts()).toEqual(before)
+    expect(store.pruneAudits("alice", execution("alice").commitSha)).toBe(2)
+    expect(store.putArtifacts(reports, execution("alice"))).toHaveLength(2)
+    expect(store.listArtifacts().filter((a) => a.actor === "bob")).toHaveLength(2)
+  })
+
+  it.each([1, 2])("serializes two processes with %i free slots", async (slots) => {
+    const { store } = setup(slots)
+    const lock = new DatabaseSync(join(store.rootDir, "artifacts.lock.sqlite"))
+    lock.exec("BEGIN IMMEDIATE")
+    const writers = ["one", "two"].map((name) => {
+      const source = `
+        import { SharedObjectStore } from ${JSON.stringify(new URL("./ObjectStore.ts", import.meta.url).href)}
+        const store = new SharedObjectStore({rootDir: ${JSON.stringify(store.rootDir)}, maxUntrustedObjectsPerActor: ${slots}})
+        process.stdout.write("ready")
+        try {
+          store.putArtifact("${name}", "${name}", {contentType: "text/plain", execution: ${JSON.stringify(execution("actor"))}})
+        } catch (error) {
+          if (error.code !== "quota_exceeded") throw error
+          process.exitCode = 2
+        }
+      `
+      const child = spawn(process.execPath, ["--experimental-strip-types", "--input-type=module", "-e", source])
+      const ready = new Promise<void>((resolve, reject) => {
+        child.stdout.once("data", () => resolve())
+        child.once("error", reject)
+        child.once("exit", () => reject(new Error("Writer exited before initialization")))
+      })
+      const done = new Promise((resolve) => child.once("close", resolve))
+      return { ready, done }
+    })
+    try {
+      await Promise.all(writers.map((w) => w.ready))
+    } finally {
+      lock.close()
+    }
+    expect((await Promise.all(writers.map((w) => w.done))).sort()).toEqual(slots === 2 ? [0, 0] : [0, 2])
+    const reopened = new SharedObjectStore({ rootDir: store.rootDir })
+    expect(reopened.listArtifacts()).toHaveLength(slots)
+    for (const entry of reopened.listArtifacts()) expect(reopened.getArtifact(entry.key)?.data.toString()).toBe(entry.name)
   })
 })

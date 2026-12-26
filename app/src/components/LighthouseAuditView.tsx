@@ -17,8 +17,8 @@ export function LighthouseAuditView({ snapshot }: LighthouseAuditViewProps) {
   const displaySha = /^[0-9a-f]{40}$/i.test(report.commitSha) ? report.commitSha.slice(0, 12) : report.commitSha
   const maxBase = Math.max(...report.waterfall.map((w) => w.baselineMs), 1)
 
-  const toggleAudit = (id: string) => {
-    setOpenAudits((prev) => ({ ...prev, [id]: !prev[id] }))
+  const toggleAudit = (id: string, isOpen: boolean) => {
+    setOpenAudits((prev) => ({ ...prev, [id]: !isOpen }))
   }
 
   return (
@@ -155,7 +155,7 @@ export function LighthouseAuditView({ snapshot }: LighthouseAuditViewProps) {
               const isOpen = openAudits[audit.id] ?? audit.status !== "pass"
               return (
                 <div key={audit.id} className="audit-item">
-                  <button className="audit-trigger" onClick={() => toggleAudit(audit.id)}>
+                  <button className="audit-trigger" aria-expanded={isOpen} onClick={() => toggleAudit(audit.id, isOpen)}>
                     <span
                       className={`dot ${
                         audit.status === "pass"

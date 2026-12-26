@@ -33,6 +33,8 @@ function pathForRoute(tab: TabId, wikiSlug = "index"): string {
 
 export function App() {
   const initial = typeof window !== "undefined" ? parseRoute(window.location.pathname) : { tab: "home" as TabId, wikiSlug: "index" }
+  const [preview] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("preview") === "1")
+  const boardReported = useRef(false)
   const [tab, setTab] = useState<TabId>(initial.tab)
   const [wikiSlug, setWikiSlug] = useState<string>(initial.wikiSlug)
   const [role, setRole] = useState<RoleView>("maintainer")
@@ -55,20 +57,23 @@ export function App() {
   }, [])
 
   useEffect(() => {
+    if (preview) return
+    let cancelled = false
     void fetch("/api/factory")
       .then(async (res) => {
         if (!res.ok || !(res.headers.get("content-type") ?? "").includes("application/json")) return
         const data = (await res.json()) as { todos?: unknown[] }
-        if (Array.isArray(data.todos)) setTodosCount(data.todos.length)
+        if (!cancelled && !boardReported.current && Array.isArray(data.todos)) setTodosCount(data.todos.length)
       })
       .catch(() => undefined)
-  }, [])
+    return () => { cancelled = true }
+  }, [preview])
 
   const selectTab = (next: TabId) => {
     setTab(next)
     const nextPath = pathForRoute(next, next === "wiki" ? wikiSlug : "index")
     if (typeof window !== "undefined" && window.location.pathname !== nextPath) {
-      window.history.pushState({}, "", nextPath)
+      window.history.pushState({}, "", preview ? `${nextPath}?preview=1` : nextPath)
     }
     window.scrollTo({ top: 0 })
   }
@@ -77,7 +82,7 @@ export function App() {
     setWikiSlug(nextSlug)
     const nextPath = pathForRoute("wiki", nextSlug)
     if (typeof window !== "undefined" && window.location.pathname !== nextPath) {
-      window.history.pushState({}, "", nextPath)
+      window.history.pushState({}, "", preview ? `${nextPath}?preview=1` : nextPath)
     }
   }
 
@@ -205,7 +210,11 @@ export function App() {
           <FactoryBoardView
             snapshot={FACTORY_SNAPSHOT}
             role={role}
-            onTodosCountChange={setTodosCount}
+            preview={preview}
+            onTodosCountChange={(count) => {
+              boardReported.current = true
+              setTodosCount(count)
+            }}
           />
         )}
         {tab === "wiki" && (
@@ -216,7 +225,7 @@ export function App() {
           />
         )}
         {tab === "history" && <MythicalHistoryView snapshot={FACTORY_SNAPSHOT} />}
-        {tab === "mcp" && <McpAuthConsole snapshot={FACTORY_SNAPSHOT} role={role} />}
+        {tab === "mcp" && <McpAuthConsole preview={preview} snapshot={FACTORY_SNAPSHOT} role={role} />}
       </main>
 
       {showWaitlist && <WaitlistDialog onClose={() => setShowWaitlist(false)} />}
@@ -286,7 +295,7 @@ function WaitlistDialog({ onClose }: { onClose: () => void }) {
       <h2 id="waitlist-title" className="card-title">Add Your Open-Source Repo to Smithers Cloud</h2>
       {status === "accepted" ? (
         <>
-          <p role="status">Request noted for <code>{repo.trim()}</code>. Self-hosting is open immediately via <code>bunx smithers-ci</code>.</p>
+          <p role="status">Request noted for <code>{repo.trim()}</code>. See the <a href="https://ci.smithers.sh/docs/getting-started/quickstart">CLI quickstart</a> for self-hosting.</p>
           <button className="btn btn-primary" autoFocus onClick={() => dialog.current?.close()}>Done</button>
         </>
       ) : (

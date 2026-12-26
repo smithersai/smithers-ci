@@ -1,3 +1,4 @@
+import { wikiLink } from "../../../src/wiki/Links.ts"
 import React, { useMemo, useState } from "react"
 import type { UiFactorySnapshot } from "../data/FactorySnapshot.ts"
 import { WikiDiagram } from "./WikiDiagram.tsx"
@@ -25,11 +26,9 @@ function renderInlineText(
     const token = match[0]
     if (token.startsWith("[[")) {
       const inner = token.slice(2, -2)
-      const [rawSlug, rawLabel] = inner.split("|")
-      const slug = (rawSlug ?? "").trim().toLowerCase()
-      const label = (rawLabel ?? rawSlug ?? "").trim()
+      const { slug, label, anchor } = wikiLink(inner)
       parts.push(
-        <button key={key++} className="wikilink-btn" onClick={() => onSelectSlug(slug)}>
+        <button key={key++} className="wikilink-btn" onClick={() => onSelectSlug(anchor ? `${slug}#${anchor}` : slug)}>
           [[{label}]]
         </button>
       )
@@ -75,7 +74,7 @@ function MarkdownBlocks({
       i += 1
       if (!renderedPrimaryDiagram && (lang === "mermaid" || lang === "text")) {
         renderedPrimaryDiagram = true
-        blocks.push(<WikiDiagram key={key++} slug={slug} />)
+        blocks.push(<WikiDiagram key={key++} slug={slug} source={codeLines.join("\n")} />)
       } else {
         blocks.push(
           <div key={key++} style={{ margin: "0.75rem 0 1rem" }}>
@@ -102,7 +101,7 @@ function MarkdownBlocks({
     }
     if (line.startsWith("## ")) {
       blocks.push(
-        <h3 key={key++} style={{ margin: "1.25rem 0 0.5rem", fontSize: "1.05rem" }}>
+        <h3 key={key++} id={wikiLink(`#${line.slice(3)}`).anchor} style={{ margin: "1.25rem 0 0.5rem", fontSize: "1.05rem" }}>
           {line.slice(3)}
         </h3>
       )
@@ -215,10 +214,15 @@ export function WikiView({ snapshot, selectedSlug: controlledSlug, onSelectSlug 
     )
   }, [snapshot.wiki.pages, search])
 
-  const selectPage = (slug: string) => {
-    setLocalSlug(slug)
-    onSelectSlug?.(slug)
-    window.scrollTo({ top: 0, behavior: "smooth" })
+  const selectPage = (target: string) => {
+    const { slug, anchor } = wikiLink(target)
+    setLocalSlug(slug || selectedSlug)
+    onSelectSlug?.(slug || selectedSlug)
+    window.requestAnimationFrame(() => {
+      const heading = anchor && document.getElementById(anchor)
+      if (heading) heading.scrollIntoView()
+      else window.scrollTo({ top: 0, behavior: "smooth" })
+    })
   }
 
   const activePage =

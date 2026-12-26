@@ -169,9 +169,11 @@ describe("MythicalHistorySequencer refines its lifecycle specification", () => {
 
   it("finds the shortest counterexample when a landed commit can be reopened", () => {
     const reopening: Factory = (seed) => {
-      let inner = new MythicalHistorySequencer(seed)
+      const inner = new MythicalHistorySequencer(seed)
+      // Inject an invalid transition directly. Invalid snapshots cannot be imported.
+      let invalid: MythicalHistorySnapshot | undefined
       return {
-        snapshot: () => inner.snapshot(),
+        snapshot: () => invalid ?? inner.snapshot(),
         apply: (intent) => {
           const result = inner.apply(intent)
           if (result.ok || intent.type !== "commit.start") return result
@@ -179,7 +181,7 @@ describe("MythicalHistorySequencer refines its lifecycle specification", () => {
           const now = inner.snapshot()
           if (!now.commits.some((c) => c.id === intent.id)) return result
           const commits = now.commits.map((c) => (c.id === intent.id ? { ...c, state: "working" as const } : c))
-          inner = new MythicalHistorySequencer({ ...now, seq: now.seq + 1, commits })
+          invalid = { ...now, seq: now.seq + 1, commits }
           return { ok: true, seq: now.seq + 1 }
         }
       }

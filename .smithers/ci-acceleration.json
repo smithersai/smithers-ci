@@ -226,9 +226,9 @@
       "category": "security",
       "reviewIssueEliminated": "Reviewers repeatedly flagging missing `persist-credentials: false` or write/deploy/publish secrets exposed to untrusted pull requests.",
       "gateMechanism": "`smithers-ci inventory` static workflow trust-boundary audit + `.smithers/flows/ci-verify/flow.mdx`.",
-      "statusInRepo": "enforced_by_init",
+      "statusInRepo": "recommended_gate",
       "evidence": [
-        "Verified 6 GitHub workflow(s) (8 jobs) with 0 untrusted secret or persist-credentials findings."
+        "Scanned 6 GitHub workflow(s) (8 jobs) with 0 untrusted secret or persist-credentials findings."
       ],
       "estimatedCachedCost": "< 50ms",
       "falsePositiveGuard": "Pure deterministic static parse of workflow triggers, secret references, and checkout flags with exact file:job diagnostics."
@@ -238,7 +238,7 @@
       "category": "ci-reliability",
       "reviewIssueEliminated": "Reviewers asking why rapid PR pushes clog runner queues or wait on stale workflow runs from outdated commits.",
       "gateMechanism": "`smithers-ci init` workflow concurrency audit + `ci-accelerate` PR cancellation check.",
-      "statusInRepo": "enforced_by_init",
+      "statusInRepo": "recommended_gate",
       "evidence": [
         "All pull request workflows either configure concurrency cancellation or have no untrusted PR triggers."
       ],
@@ -250,7 +250,7 @@
       "category": "correctness",
       "reviewIssueEliminated": "Reviewers catching CI false-greens caused by stale cache keys, missing lockfiles, or steps silently reading undeclared files.",
       "gateMechanism": "Kernel-recorded `smthrs-observe` input tracking + `smithers-ci replay` 0-mismatch verification + frozen lockfile check.",
-      "statusInRepo": "enforced_by_init",
+      "statusInRepo": "recommended_gate",
       "evidence": [
         "Committed lockfile(s) detected: bun.lock."
       ],
@@ -262,7 +262,7 @@
       "category": "correctness",
       "reviewIssueEliminated": "Reviewers catching unsafe `undefined` array/map lookups, implicit `any`, or strict TypeScript regressions late in PR review.",
       "gateMechanism": "Cached incremental strict typecheck (`tsc --noEmit` with `strict: true` and `noUncheckedIndexedAccess: true`) in fast-check.",
-      "statusInRepo": "enforced_by_init",
+      "statusInRepo": "recommended_gate",
       "evidence": [
         "tsconfig.json strict=true, noUncheckedIndexedAccess=true."
       ],
@@ -274,9 +274,9 @@
       "category": "architecture",
       "reviewIssueEliminated": "Reviewers catching accidental circular imports, cross-layer dependency leaks, or edits that force unrelated packages to rebuild and retest.",
       "gateMechanism": "Automated import-cycle & explicit target-input gate (`smithers-ci-10x` Layer 2 + `smithers-ci-review-gates`).",
-      "statusInRepo": "enforced_by_init",
+      "statusInRepo": "recommended_gate",
       "evidence": [
-        "PACKAGE.ts declares granular targets with explicit input globs."
+        "PACKAGE.ts detected. Verify declared inputs and import-cycle checks separately."
       ],
       "estimatedCachedCost": "< 300ms",
       "falsePositiveGuard": "Deterministic import-graph check with explicit allowlist burn-down so existing code passes on day one and only new cycles fail."
@@ -298,10 +298,10 @@
       "category": "docs",
       "reviewIssueEliminated": "Reviewers catching broken internal doc/wiki links, missing architecture diagrams, stale generated artifacts, or forbidden copy/brand leaks.",
       "gateMechanism": "`smithers-ci wiki check` + `smithers-ci home check` + `smithers-ci audit` public copy hygiene check.",
-      "statusInRepo": "enforced_by_init",
+      "statusInRepo": "recommended_gate",
       "evidence": [
-        "wiki/index.md detected and verified by `smithers-ci wiki check`.",
-        ".smithers/home.json detected and validated by `smithers-ci home check`."
+        "wiki/index.md detected. Run `smithers-ci wiki check`.",
+        ".smithers/home.json detected. Run `smithers-ci home check`."
       ],
       "estimatedCachedCost": "< 100ms",
       "falsePositiveGuard": "Checks only deterministic link targets, schema bounds, and explicit repository hygiene rules."
@@ -311,10 +311,10 @@
       "category": "security",
       "reviewIssueEliminated": "Reviewers worrying that external PRs or autonomous agents could poison shared build caches, forge gate passes, or merge without a human.",
       "gateMechanism": "3-tier `ExecutionTrust` isolation, untrusted-cas separation, single-use `smo_` PKCE tokens, and hard `person_only` boundaries.",
-      "statusInRepo": "enforced_by_init",
+      "statusInRepo": "recommended_gate",
       "evidence": [
-        "Untrusted community runs get warm read-only cache hits while writes and merge-gate satisfaction are structurally blocked.",
-        "Person-only actions (pr/merge, todo/commit, release/publish, secrets/write) are never callable by agents."
+        "Verify that community runs can read warm cache entries and cannot write shared cache entries or satisfy merge gates.",
+        "Verify enforcement of person-only actions before enabling agent writes."
       ],
       "estimatedCachedCost": "< 10ms",
       "falsePositiveGuard": "Structural runtime boundary; zero noisy lint alerts for contributors."

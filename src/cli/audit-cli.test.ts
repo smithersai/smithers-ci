@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process"
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -14,6 +15,8 @@ import { afterEach, describe, expect, it } from "vitest"
 import type { BackpressureAuditReport } from "../audit/AuditEngine.ts"
 import { EXAMPLE_COMMIT_SHA } from "../audit/ExampleAudit.ts"
 import { signExecutionClaim, verifyExecutionTrust } from "../trust/ExecutionTrust.ts"
+import { runBackpressureAudit } from "../audit/AuditEngine.ts"
+import { analyzeRepositoryForCi } from "../init/InitEngine.ts"
 import { type ExternalTrustReceiptAdapter, resolveCliExecutionTrust } from "../trust/TrustReceipt.ts"
 import { parseRepositorySlug, resolveCheckoutIdentity } from "./CheckoutIdentity.ts"
 import { runCli } from "./main.ts"
@@ -46,12 +49,29 @@ function cleanCliEnv(overrides: Record<string, string | undefined> = {}): NodeJS
   return env
 }
 
+// Copy only tracked audit inputs. No checkout metadata or object-store
+// directory from the working tree is shared with a writing CLI invocation.
+function makeAuditCheckout(sourceRoot = REPO_ROOT): string {
+  const root = makeTempDir("smithers-audit-checkout-")
+  for (const source of [
+    ".github/workflows", ".smithers/WORKSPACE.ts", ".smithers/home.json", ".smithers/factory.json",
+    ".smithers/coding-project.json", "src", "history", "wiki", "package.json", "tsconfig.json",
+    "PACKAGE.ts", "README.md", "CONTRIBUTING.md", "MAINTAINERS.md"
+  ]) {
+    cpSync(join(sourceRoot, source), join(root, source), { recursive: true })
+  }
+  mkdirSync(join(root, ".git"))
+  writeFileSync(join(root, ".git/HEAD"), SOURCE_COMMIT + "\n")
+  writeFileSync(join(root, ".git/config"), '[remote "origin"]\n  url = https://github.com/smithersai/smithers-ci.git\n')
+  return root
+}
+
 function runRealCli(
   args: ReadonlyArray<string>,
-  options: { readonly cwd?: string; readonly env?: NodeJS.ProcessEnv } = {}
+  options: { readonly cwd?: string; readonly sourceRoot?: string; readonly env?: NodeJS.ProcessEnv } = {}
 ) {
   return spawnSync(process.execPath, ["--experimental-strip-types", CLI_ENTRY, ...args], {
-    cwd: options.cwd ?? REPO_ROOT,
+    cwd: options.cwd ?? makeAuditCheckout(options.sourceRoot),
     env: options.env ?? cleanCliEnv(),
     encoding: "utf8",
     timeout: 15_000
@@ -68,13 +88,14 @@ afterEach(() => {
 describe("Normal CLI Audit & Trust Provenance (real bin/smithers-ci.mjs entry point)", () => {
   it("defaults ordinary audit to actual checkout identity, honest UNTRUSTED COMMUNITY provenance, and zero invented counts", () => {
     const outDir = makeTempDir("smithers-cli-audit-out-")
-    const expectedCheckout = resolveCheckoutIdentity(REPO_ROOT, cleanCliEnv())
+    const cwd = makeAuditCheckout()
+    const expectedCheckout = resolveCheckoutIdentity(cwd, cleanCliEnv())
     expect(expectedCheckout.commitVerified).toBe(true)
     expect(expectedCheckout.commitSha).toMatch(/^[0-9a-f]{40}$/)
     expect(expectedCheckout.commitSha).not.toBe(EXAMPLE_COMMIT_SHA)
     expect(expectedCheckout.repository).toBe("smithersai/smithers-ci")
 
-    const res = runRealCli(["audit", "--out", outDir])
+    const res = runRealCli(["audit", "--out", outDir], { cwd })
     expect(res.status, res.stderr).toBe(0)
     expect(res.stdout).toContain("UNTRUSTED COMMUNITY")
     expect(res.stdout).toContain(expectedCheckout.commitSha)
@@ -368,8 +389,10 @@ describe("Normal CLI Audit & Trust Provenance (real bin/smithers-ci.mjs entry po
   })
 
   it("uses actual checkout identity and fail-closed elevation in replay CLI as well", () => {
-    const expectedCheckout = resolveCheckoutIdentity(REPO_ROOT, cleanCliEnv())
+    const cwd = makeAuditCheckout()
+    const expectedCheckout = resolveCheckoutIdentity(cwd, cleanCliEnv())
     const replayOk = runRealCli(["replay", "--json"], {
+      cwd,
       env: cleanCliEnv({ SMITHERS_CONTROL_SECRET: "must-not-self-sign-replay-0123456789" })
     })
     expect(replayOk.status, replayOk.stderr).toBe(0)
@@ -659,7 +682,8 @@ describe("Normal CLI Audit & Trust Provenance (real bin/smithers-ci.mjs entry po
     const existingOutDir = makeTempDir("smithers-auth-mint-existing-")
     const existingFile = join(existingOutDir, "token.txt")
     writeFileSync(existingFile, "preexisting\n", "utf8")
-    const refusedOverwrite = await runCli(["auth", "mint", "--out", existingFile])
+    expect(await runCli(["auth", "mint", "--out", existingFile])).toBe(2)
+    const refusedOverwrite = await runCli(["auth", "mint", "--demo", "--out", existingFile])
     expect(refusedOverwrite).toBe(1)
 
     const badPort = await runCli(["mcp", "serve", "--port", "99999"])
@@ -669,4 +693,81 @@ describe("Normal CLI Audit & Trust Provenance (real bin/smithers-ci.mjs entry po
     expect(missingPort).toBe(2)
   })
 
+})
+
+it("keeps the source checkout's audit index and blobs intact during a failing audit", () => {
+  const sourceRoot = makeAuditCheckout()
+  const out = join(sourceRoot, "external-reports")
+  expect(runRealCli(["audit", "--out", out], { cwd: sourceRoot }).status).toBe(0)
+  const store = join(sourceRoot, ".smithers/object-store")
+  const index = join(store, "artifacts-index.json")
+  const before = readFileSync(index, "utf8")
+  const entries = JSON.parse(before) as Array<{ sha256: string }>
+  expect(entries).toHaveLength(2)
+  const payloads = () => entries.map(({ sha256 }) => readFileSync(join(store, "untrusted-cas", sha256)))
+  const original = payloads()
+  const run = runRealCli(["audit", "--typecheck-passed", "false", "--out", out], { sourceRoot })
+  expect(run.status).toBe(1)
+  expect(readFileSync(index, "utf8")).toBe(before)
+  expect(payloads()).toEqual(original)
+  writeFileSync(index, "unusable source store")
+  expect(runRealCli(["audit", "--out", out], { sourceRoot }).status).toBe(0)
+  expect(readFileSync(index, "utf8")).toBe("unusable source store")
+})
+
+function auditFixture(cwd: string, typecheckPassed = true) {
+  const checkout = resolveCheckoutIdentity(cwd, cleanCliEnv())
+  const execution = verifyExecutionTrust({
+    tier: "untrusted:community", actor: "fixture", callerKind: "person",
+    repository: checkout.repository, commitSha: checkout.commitSha,
+    issuedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 60000).toISOString()
+  })
+  const report = runBackpressureAudit({ repoRoot: cwd, execution, typecheckPassed })
+  return (id: string) => report.categories.flatMap((c) => c.audits).find((a) => a.id === id)!
+}
+
+it("checks raw history before CLI export and audit scoring", async () => {
+  const root = makeAuditCheckout()
+  const path = join(root, "history/mythical-history.json")
+  const manifest = join(root, "history/manifest.json")
+  writeFileSync(manifest, "keep")
+  const valid = JSON.parse(readFileSync(path, "utf8"))
+  const [first, second] = valid.commits
+  for (const patch of [
+    { schemaVersion: "9" }, { commits: null }, { epics: [valid.epics[0], valid.epics[0]] },
+    { epics: valid.epics.map((e: object) => ({ ...e, order: 1 })) },
+    { commits: [{ ...first, notes: [null] }] },
+    { commits: [{ ...first, foldedRealCommits: [] }] }, { commits: [{ ...first, state: "working" }] },
+    { commits: [first, { ...second, epicId: first.epicId, rank: first.rank }] }
+  ]) {
+    writeFileSync(path, JSON.stringify({ ...valid, ...patch }))
+    expect(await runCli(["history", "verify"], root)).toBe(1)
+    expect(readFileSync(manifest, "utf8")).toBe("keep")
+    expect(auditFixture(root)("mythical-history-integrity").status).toBe("fail")
+  }
+})
+
+it("separates effective compiler settings, measurements and detected files from verified gates", () => {
+  const root = makeTempDir("audit-profile-")
+  const tsconfig = join(root, "tsconfig.json")
+  const strict = (passed = true) => auditFixture(root, passed)("ts-strict-typecheck")
+  expect(strict()).toMatchObject({ status: "warn", score: 50 })
+  writeFileSync(tsconfig, '{"compilerOptions":{"strict":false}}')
+  expect(strict()).toMatchObject({ status: "fail", score: 0 })
+  writeFileSync(join(root, "base.json"), '{/* config */ "compilerOptions":{"strict":true, "noUncheckedIndexedAccess": true,},}')
+  writeFileSync(tsconfig, '{"extends":"./base" // comment\n}')
+  expect(strict()).toMatchObject({ status: "pass", score: 100 })
+  expect(strict(false)).toMatchObject({ status: "fail", score: 0 })
+  writeFileSync(join(root, "PACKAGE.ts"), "")
+  mkdirSync(join(root, ".smithers"))
+  writeFileSync(join(root, ".smithers/home.json"), "{bad")
+  mkdirSync(join(root, "wiki"))
+  writeFileSync(join(root, "wiki/index.md"), "Prose first\n```text\nx\n```\n[[missing]]")
+  for (let i = 1; i <= 9; i++) writeFileSync(join(root, `wiki/${i}.md`), "```text\na -> b\n```")
+  const plan = analyzeRepositoryForCi(root)
+  expect(plan.profile.tsconfigStrict).toBe(true)
+  expect(plan.reviewIssuesEliminated.some((item) => item.statusInRepo === "enforced_by_init")).toBe(false)
+  const audit = auditFixture(root)
+  expect(audit("granular-incremental-targets").status).toBe("warn")
+  expect(audit("visual-first-diagrams")).toMatchObject({ status: "warn", displayValue: "9/10 pages" })
 })

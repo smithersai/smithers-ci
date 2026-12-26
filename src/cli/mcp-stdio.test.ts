@@ -1,12 +1,19 @@
 import { spawnSync } from "node:child_process"
-import { readFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { PassThrough } from "node:stream"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, onTestFinished } from "vitest"
 import { runMcpStdioServer } from "./main.ts"
 
 const REPO_ROOT = resolve(process.cwd())
 const CLI_ENTRY = join(REPO_ROOT, "bin", "smithers-ci.mjs")
+
+function workspace() {
+  const dir = mkdtempSync(join(tmpdir(), "stdio-"))
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+  return dir
+}
 
 describe("Local Stdio MCP Server (`smithers-ci mcp`) & Skill Sync", () => {
   it("keeps root SKILL.md and skills/smithers-ci/SKILL.md in sync with valid frontmatter", () => {
@@ -22,7 +29,7 @@ describe("Local Stdio MCP Server (`smithers-ci mcp`) & Skill Sync", () => {
     const chunks: Buffer[] = []
     output.on("data", (chunk: Buffer) => chunks.push(chunk))
 
-    const serverPromise = runMcpStdioServer({ repoRoot: REPO_ROOT, input, output })
+    const serverPromise = runMcpStdioServer({ repoRoot: workspace(), input, output })
 
     const lines = [
       JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25" } }),
@@ -47,7 +54,10 @@ describe("Local Stdio MCP Server (`smithers-ci mcp`) & Skill Sync", () => {
     expect((responses[0]!.result as { protocolVersion: string }).protocolVersion).toBe("2025-11-25")
     expect(responses[1]).toEqual({ jsonrpc: "2.0", id: 2, result: {} })
     const tools = (responses[2]!.result as { tools: Array<{ name: string }> }).tools
-    expect(tools.length).toBe(21)
+    expect(tools.length).toBe(15)
+    for (const write of ["todo_draft", "issue_create", "issue_comment", "pull_draft", "changeset_propose", "artifact_put"]) {
+      expect(tools.map((tool) => tool.name)).not.toContain(write)
+    }
     expect(tools.some((t) => t.name === "ci_init_plan")).toBe(true)
     expect((responses[3]!.result as { structuredContent: { plan: unknown } }).structuredContent.plan).toBeTruthy()
     expect((responses[4]!.error as { code: number }).code).toBe(-32003)
@@ -57,7 +67,7 @@ describe("Local Stdio MCP Server (`smithers-ci mcp`) & Skill Sync", () => {
     const reqBody = JSON.stringify({ jsonrpc: "2.0", id: 9, method: "tools/list" })
     const framed = `Content-Length: ${Buffer.byteLength(reqBody, "utf8")}\r\n\r\n${reqBody}`
     const res = spawnSync(process.execPath, ["--experimental-strip-types", CLI_ENTRY, "mcp"], {
-      cwd: REPO_ROOT,
+      cwd: workspace(),
       input: framed,
       encoding: "utf8",
       timeout: 15_000
@@ -70,6 +80,39 @@ describe("Local Stdio MCP Server (`smithers-ci mcp`) & Skill Sync", () => {
       result: { tools: Array<{ name: string }> }
     }
     expect(payload.id).toBe(9)
-    expect(payload.result.tools.length).toBe(21)
+    expect(payload.result.tools.length).toBe(15)
   })
+})
+
+it("applies stdio limits to individual frames regardless of chunk boundaries", async () => {
+  const root = workspace()
+  const run = async (pieces: string[], split = false) => {
+    const input = new PassThrough()
+    const output = new PassThrough()
+    let text = ""
+    output.on("data", (buf) => { text += buf.toString() })
+    const server = runMcpStdioServer({ repoRoot: root, input, output })
+    for (const piece of pieces) {
+      if (split) {
+        const bytes = Buffer.from(piece)
+        for (let i = 0; i < bytes.length; i++) input.write(bytes.subarray(i, i + 1))
+      } else input.write(piece)
+    }
+    input.end()
+    await server
+    return text
+  }
+  const ping = JSON.stringify({ jsonrpc: "2.0", id: 9, method: "ping" })
+  const line = ping.padEnd(140 * 1024) + "\n"
+  const answer = '{"jsonrpc":"2.0","id":9,"result":{}}'
+  for (const chunks of [[line, line], [line + line]]) {
+    expect(await run(chunks)).toBe((answer + "\n").repeat(2))
+  }
+  expect(await run([line + line], true)).toBe((answer + "\n").repeat(2))
+  const body = ping.padEnd(256 * 1024)
+  const framed = `Content-Length: ${body.length}\r\n\r\n${body}`
+  const expected = `Content-Length: ${answer.length}\r\n\r\n${answer}`
+  expect(await run([framed])).toBe(expected)
+  expect(await run([framed], true)).toBe(expected)
+  expect(await run([body + "x\n" + ping + "\n"])).toContain("maximum size")
 })

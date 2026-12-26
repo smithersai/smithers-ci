@@ -1,3 +1,4 @@
+import { wikiLink } from "../src/wiki/Links.ts"
 import { FACTORY_SNAPSHOT } from "../app/src/data/generatedSnapshot.ts"
 import { FactoryHubDO } from "./FactoryHubDO.ts"
 
@@ -63,8 +64,8 @@ function renderLlmsTxt(origin: string): string {
     `- [Unified Agent Skill (SKILL.md)](${origin}/SKILL.md): Complete Agent Skill & MCP guide (\`npx skills add smithersai/smithers-ci\`).`,
     `- [Smithers CI 10x Skill](${origin}/skills/smithers-ci-10x/SKILL.md): 7-layer CI acceleration playbook targeting 10x+ speedup.`,
     `- [Smithers CI Review Gates Skill](${origin}/skills/smithers-ci-review-gates/SKILL.md): Turn recurring code review catches into fast cached CI gates.`,
-    `- Remote Streamable HTTP MCP: \`${origin}/mcp\` and \`${origin}/smithersai/smithers-ci/mcp\` (21 tools; public reads anonymous, writes via single-use \`smo_\` PKCE exchange).`,
-    "- Local Stdio MCP: `bunx smithers-ci mcp` (all 21 tools over stdin/stdout JSON-RPC 2.0).",
+    `- Remote Streamable HTTP MCP: \`${origin}/mcp\` and \`${origin}/smithersai/smithers-ci/mcp\` (${FACTORY_SNAPSHOT.mcpTools.length} tools, public reads anonymous, writes via single-use \`smo_\` PKCE exchange).`,
+    "- Local Stdio MCP: `smithers-ci mcp` (15 read tools over stdin/stdout JSON-RPC 2.0).",
     "",
     "## Wiki & Architecture",
     ""
@@ -93,10 +94,11 @@ function renderWikiMarkdown(slug: string, origin: string): string | null {
       return line
     }
     if (inFence) return line
-    return line.replace(/\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|([^\]]+))?\]\]/g, (_m, rawTarget: string, label?: string) => {
-      const targetSlug = rawTarget.trim().toLowerCase()
-      const display = (label ?? rawTarget).trim()
-      return `[${display}](${origin}/wiki/${targetSlug}.md)`
+    return line.replace(/`[^`]*`|\[\[([^\]]+)\]\]/g, (token, inner?: string) => {
+      if (!inner) return token
+      const link = wikiLink(inner)
+      const fragment = link.anchor ? `#${link.anchor}` : ""
+      return `[${link.label}](${origin}/wiki/${link.slug || slug}.md${fragment})`
     })
   })
   return `${rewritten.join("\n").trimEnd()}\n`

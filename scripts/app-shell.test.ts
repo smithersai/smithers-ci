@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs"
-import { dirname, join } from "node:path"
+import { Package } from "../PACKAGE.ts"
+import { dirname, join, matchesGlob } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 
@@ -27,4 +28,18 @@ describe("app shell", () => {
     expect(href).toBeDefined()
     expect(existsSync(join(appDir, "public", href as string))).toBe(true)
   })
+})
+
+it("declares the source inputs consumed by snapshot generation, tests and package verification", () => {
+  const { test, typecheck, buildUi, checkPackage, ci } = Package.targets
+  const covers = (inputs: readonly string[], path: string) => inputs.some((pattern) => matchesGlob(path, pattern))
+  for (const path of ["verify/property.ts", ".agents/skills/example/SKILL.md", ".smithers/flows/ci-verify/flow.mdx",
+    "app/index.html", "app/public/favicon.svg", "app/vite.config.ts", "PACKAGE.ts"]) {
+    expect(covers(test.inputs, path), path).toBe(true)
+  }
+  for (const path of ["SKILL.md", "skills/smithers-ci/SKILL.md", "history/mythical-history.json", "wiki/index.md"]) {
+    for (const target of [test, typecheck, buildUi, checkPackage]) expect(covers(target.inputs, path), path).toBe(true)
+  }
+  expect(ci.deps).toContain("checkPackage")
+  expect(covers(checkPackage.inputs, "scripts/clean-package.mjs")).toBe(true)
 })

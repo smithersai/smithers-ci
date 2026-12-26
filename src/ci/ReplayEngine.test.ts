@@ -207,3 +207,22 @@ it("confines explicitly named inputs below linked directories", () => {
   expect(() => key("../private")).toThrow(/inside repository/)
   expect(() => key(parent)).toThrow(/inside repository/)
 })
+
+it("expands overlapping recursive globs without including unrelated files", () => {
+  const root = makeTempDir("smithers-replay-globs-")
+  mkdirSync(join(root, "src/lib"), { recursive: true })
+  mkdirSync(join(root, "src/dist"))
+  const spec: ReplayTargetSpec = {
+    id: "types", label: "types", category: "core", simulatedColdMs: 1,
+    inputGlobs: ["src/**/*.ts", "src/lib/*.ts", "src/a.ts"]
+  }
+  const read = () => computeTargetActionKey(root, spec)
+  for (const file of ["a.ts", "lib/b.ts", "dist/c.ts", "d.js"]) writeFileSync(join(root, "src", file), "a")
+  const before = read()
+  expect(before.inputFileCount).toBe(2)
+  writeFileSync(join(root, "src/d.js"), "b")
+  writeFileSync(join(root, "src/dist/c.ts"), "b")
+  expect(read()).toEqual(before)
+  writeFileSync(join(root, "src/lib/b.ts"), "b")
+  expect(read().actionKey).not.toBe(before.actionKey)
+})

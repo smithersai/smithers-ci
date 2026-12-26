@@ -1,3 +1,4 @@
+import { normalizeFold, searchHistory } from "./Search.ts"
 import { createHash } from "node:crypto"
 
 export type MythicalCommitState = "planned" | "working" | "approved" | "landed"
@@ -74,18 +75,20 @@ export class MythicalHistorySequencer {
   private readonly foldedShas = new Set<string>()
 
   constructor(seed?: MythicalHistorySnapshot) {
-    if (seed) {
+    if (seed !== undefined) {
+      const check = verifyMythicalHistory(seed)
+      if (!check.valid) throw new Error(`Invalid history: ${check.issues.join(", ")}`)
       this.repository = seed.repository
       this.seq = seed.seq
-      this.epics = [...seed.epics]
+      this.epics = seed.epics.map((epic) => ({ ...epic })).sort((a, b) => a.order - b.order)
       this.commits = seed.commits.map((c) => ({
         ...c,
-        notes: [...c.notes],
-        foldedRealCommits: [...c.foldedRealCommits]
+        notes: c.notes.map((note) => ({ ...note })),
+        foldedRealCommits: c.foldedRealCommits.map((real) => ({ ...real, sha: normalizeFold(real.sha) }))
       }))
       for (const c of this.commits) {
         for (const real of c.foldedRealCommits) {
-          this.foldedShas.add(real.sha.toLowerCase())
+          this.foldedShas.add(real.sha)
         }
       }
     } else {
@@ -102,7 +105,7 @@ export class MythicalHistorySequencer {
         this.seq += 1
         this.epics.push({
           id: intent.id,
-          order: this.epics.length + 1,
+          order: (this.epics.at(-1)?.order ?? 0) + 1,
           title: intent.title,
           summary: intent.summary
         })
@@ -113,12 +116,13 @@ export class MythicalHistorySequencer {
           return { ok: false, refusal: `unknown epic ${intent.epicId}` }
         }
         this.seq += 1
-        const id = `m${this.commits.length + 1}`
+        const last = this.commits.reduce((max, c) => /^m\d+$/.test(c.id) ? Math.max(max, Number(c.id.slice(1))) : max, 0)
+        const id = `m${last + 1}`
         const epicCommits = this.commits.filter((c) => c.epicId === intent.epicId)
         this.commits.push({
           id,
           epicId: intent.epicId,
-          rank: epicCommits.length + 1,
+          rank: epicCommits.reduce((max, c) => Math.max(max, c.rank), 0) + 1,
           title: intent.title,
           state: "planned",
           lane: null,
@@ -173,7 +177,8 @@ export class MythicalHistorySequencer {
       case "commit.fold": {
         const idx = this.commits.findIndex((c) => c.id === intent.id)
         if (idx === -1) return { ok: false, refusal: `unknown commit ${intent.id}` }
-        const sha = intent.sha.trim().toLowerCase()
+        const sha = normalizeFold(intent.sha)
+        if (!sha) return { ok: false, refusal: "empty fold identifier" }
         if (this.foldedShas.has(sha)) {
           // Idempotent fold: already folded commits do not duplicate.
           return { ok: true, seq: this.seq }
@@ -210,15 +215,7 @@ export class MythicalHistorySequencer {
   }
 
   search(query: string): ReadonlyArray<MythicalCommit> {
-    const q = query.trim().toLowerCase()
-    if (!q) return this.snapshot().commits
-    return this.snapshot().commits.filter(
-      (c) =>
-        c.title.toLowerCase().includes(q) ||
-        c.id.toLowerCase().includes(q) ||
-        c.notes.some((n) => n.text.toLowerCase().includes(q)) ||
-        c.foldedRealCommits.some((r) => r.sha.includes(q) || r.message.toLowerCase().includes(q))
-    )
+    return searchHistory(this.snapshot().commits, query)
   }
 
   exportManifest(): HistoryExportManifest {
@@ -273,11 +270,51 @@ export function verifyMythicalHistory(snapshot: MythicalHistorySnapshot): {
   readonly issues: ReadonlyArray<string>
 } {
   const issues: string[] = []
-  const epicIds = new Set(snapshot.epics.map((e) => e.id))
+  if (!snapshot || snapshot.schemaVersion !== "1.0.0" ||
+      !Array.isArray(snapshot.epics) || !Array.isArray(snapshot.commits) ||
+      !Number.isSafeInteger(snapshot.seq) || snapshot.seq < 0 ||
+      typeof snapshot.repository !== "string" || !snapshot.repository.trim()) {
+    return { valid: false, issues: ["Unsupported history schema or invalid history structure"] }
+  }
+  const position = (value: number) => Number.isSafeInteger(value) && value > 0
+  const named = (value: string) => typeof value === "string" && value.trim().length > 0
+  const epicIds = new Set<string>()
+  const orders = new Set<number>()
+  const ranks = new Map<string, Set<number>>()
+  for (const epic of snapshot.epics) {
+    if (!epic || !named(epic.id) || !position(epic.order) ||
+        typeof epic.title !== "string" || typeof epic.summary !== "string") {
+      issues.push("Invalid epic")
+      continue
+    }
+    if (epicIds.has(epic.id)) issues.push(`Duplicate epic id ${epic.id}`)
+    if (orders.has(epic.order)) issues.push(`Duplicate epic order ${epic.order}`)
+    epicIds.add(epic.id)
+    orders.add(epic.order)
+    ranks.set(epic.id, new Set())
+  }
   const commitIds = new Set<string>()
   const foldedShas = new Set<string>()
 
   for (const commit of snapshot.commits) {
+    if (!commit || !named(commit.id) || !named(commit.epicId) || !position(commit.rank) ||
+        (/^m\d+$/.test(commit.id) && !position(Number(commit.id.slice(1)))) ||
+        typeof commit.title !== "string" || !(commit.lane === null || typeof commit.lane === "string") ||
+        !["planned", "working", "approved", "landed"].includes(commit.state) ||
+        !Array.isArray(commit.notes) || !Array.isArray(commit.foldedRealCommits)) {
+      issues.push("Invalid mythical commit")
+      continue
+    }
+    for (const note of commit.notes) {
+      if (!note || !["tried", "evidence", "superseded"].includes(note.section) ||
+          typeof note.text !== "string" || typeof note.at !== "string") issues.push(`Invalid note on ${commit.id}`)
+    }
+    const used = ranks.get(commit.epicId)
+    if (used?.has(commit.rank)) issues.push(`Duplicate rank ${commit.rank} in ${commit.epicId}`)
+    used?.add(commit.rank)
+    if ((commit.state === "landed") !== (commit.foldedRealCommits.length > 0)) {
+      issues.push(`Landed state and folded commits disagree for ${commit.id}`)
+    }
     if (!epicIds.has(commit.epicId)) {
       issues.push(`Commit ${commit.id} references unknown epic ${commit.epicId}`)
     }
@@ -286,7 +323,11 @@ export function verifyMythicalHistory(snapshot: MythicalHistorySnapshot): {
     }
     commitIds.add(commit.id)
     for (const real of commit.foldedRealCommits) {
-      const normalized = real.sha.toLowerCase()
+      if (!real || !named(real.sha) || typeof real.message !== "string" || typeof real.landedAt !== "string") {
+        issues.push(`Invalid folded commit on ${commit.id}`)
+        continue
+      }
+      const normalized = normalizeFold(real.sha)
       if (foldedShas.has(normalized)) {
         issues.push(`Real commit ${real.sha} folded into more than one mythical commit`)
       }

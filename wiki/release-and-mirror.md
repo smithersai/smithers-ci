@@ -1,6 +1,6 @@
 ---
 title: GitHub Mirror, Automated Releases, and Docs Publishing
-summary: How merging on Smithers Cloud mirrors to GitHub main and automatically triggers trusted Lighthouse audits, docs publishing, and npm releases.
+summary: How merging on Smithers Cloud mirrors to GitHub main and triggers simulator checks, optional deployments and GitHub demo releases.
 owner: smithers-ci
 ---
 
@@ -9,20 +9,20 @@ owner: smithers-ci
 ```mermaid
 flowchart LR
   Merge["Maintainer Merges on smithers.sh"] --> Mirror["Mirror Push to github.com/smithersai/smithers-ci main"]
-  Mirror --> Gate["Trusted Lighthouse Audit Gate (>= 90)"]
+  Mirror --> Gate["Full checks and audit preview"]
   Gate --> Docs["Build & Deploy Factory UI + Wiki + Docs (ci.smithers.sh)"]
-  Gate --> History["Fold Mythical History + Update Manifest"]
-  Gate --> Release["Pack Tarballs + npm Provenance + GitHub Release"]
+  Gate --> History["Verify history and export manifest"]
+  Gate --> Release["Tagged GitHub demo release"]
 ```
 
 Smithers Cloud is the home where TODOs, stacked changesets, Lighthouse backpressure audits, and agent workflows live publicly. GitHub remains a first-class synchronized mirror so every open-source user and package consumer gets seamless updates.
 
 ## Automated Post-Merge Pipeline
 
-1. **Trusted Audit Gate:** On every push to `main`, `.github/workflows/smithers-mirror-release.yml` runs the full strict typecheck, security tests, wiki check, `home.json` schema check, Mythical History verification, and Lighthouse Backpressure Audit.
-2. **Shared Object Store Upload:** The verified JSON and HTML Lighthouse reports upload to the shared object store and attach to the GitHub Actions run summary.
-3. **Docs, Wiki, and Factory UI Publish:** The React Factory UI, Obsidian wiki pages, `llms.txt`, and latest audit snapshot build and deploy automatically to Cloudflare (`ci.smithers.sh`) whenever `CLOUDFLARE_API_TOKEN` is configured.
-4. **Release Automation:** A `v*` tag triggers the release job. The build packs the JavaScript CLI, public ES modules and TypeScript declarations. A clean npm consumer verifies the CLI and imports before the job publishes that same tarball to the `next` tag with provenance. The job needs npm publishing credentials.
+1. On pushes to `main` and `v*` tags, `.github/workflows/smithers-mirror-release.yml` runs `bun run full-check` and a benchmark smoke test. It reports the audit score and gate status. A successful preview can have an unsatisfied gate.
+2. History verification exports the manifest from the existing seed. Folding real commits is a separate operation.
+3. The workflow requests a bundle containing the reports, UI, package and history. Cloudflare deployment depends on configuration.
+4. The tag job creates a GitHub demo release with the reports and history manifest. This private simulator checks the tarball in a consumer project. The published CLI comes from the monorepo.
 
 ## Community Pull Requests
 

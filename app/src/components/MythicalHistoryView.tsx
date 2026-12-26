@@ -1,3 +1,4 @@
+import { searchHistory } from "../../../src/history/Search.ts"
 import React, { useMemo, useState } from "react"
 import type { UiFactorySnapshot } from "../data/FactorySnapshot.ts"
 
@@ -10,16 +11,9 @@ export function MythicalHistoryView({ snapshot }: MythicalHistoryViewProps) {
   const [selectedEpic, setSelectedEpic] = useState<string>("all")
 
   const commits = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    return snapshot.history.commits.filter((c) => {
-      if (selectedEpic !== "all" && c.epicId !== selectedEpic) return false
-      if (!q) return true
-      return (
-        c.title.toLowerCase().includes(q) ||
-        c.id.toLowerCase().includes(q) ||
-        c.notes.some((n) => n.text.toLowerCase().includes(q))
-      )
-    })
+    return searchHistory(snapshot.history.commits, query).filter(
+      (commit) => selectedEpic === "all" || commit.epicId === selectedEpic
+    )
   }, [snapshot.history.commits, query, selectedEpic])
 
   return (

@@ -1,9 +1,11 @@
+import { exchangeLive } from "./LiveFactory.ts"
 import React, { useState } from "react"
 import type { UiFactorySnapshot } from "../data/FactorySnapshot.ts"
 import type { RoleView } from "./HomeView.tsx"
 
 interface McpAuthConsoleProps {
   readonly snapshot: UiFactorySnapshot
+  readonly preview?: boolean
   readonly role: RoleView
 }
 
@@ -44,7 +46,7 @@ async function computeBrowserPkceS256(verifier: string): Promise<string> {
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
 }
 
-export function McpAuthConsole({ snapshot, role }: McpAuthConsoleProps) {
+export function McpAuthConsole({ snapshot, role, preview = false }: McpAuthConsoleProps) {
   const [agentClient, setAgentClient] = useState<"claude" | "codex" | "antigravity">("claude")
   const [copiedPrompt, setCopiedPrompt] = useState(false)
   const [subject, setSubject] = useState("sandbox:cfbox-gate-09")
@@ -76,8 +78,16 @@ export function McpAuthConsole({ snapshot, role }: McpAuthConsoleProps) {
     setMintBusy(true)
     setRedeemLog(null)
     setActiveLease(null)
+    setMinted(null)
     const pkceVerifier = `smithers-browser-pkce-${randomHex(24)}`
-    const pkceChallenge = await computeBrowserPkceS256(pkceVerifier)
+    let pkceChallenge: string
+    try {
+      pkceChallenge = await computeBrowserPkceS256(pkceVerifier)
+    } catch {
+      setRedeemLog("Unable to prepare the browser exchange.")
+      setMintBusy(false)
+      return
+    }
     const requestedScopes = [
       "mcp:read",
       "mcp:write",
@@ -95,43 +105,51 @@ export function McpAuthConsole({ snapshot, role }: McpAuthConsoleProps) {
     const requestedTier = role === "maintainer" ? tier : "untrusted:community"
     const cleanSubject = subject.trim() || "sandbox:cfbox-01"
 
-    try {
-      const res = await fetch("/smithersai/smithers-ci/mcp/mint", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          subject: cleanSubject,
-          trustTier: requestedTier,
-          scopes: requestedScopes,
-          pkceChallenge
+    if (!preview) {
+      try {
+        const res = await fetch("/smithersai/smithers-ci/mcp/mint", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            subject: cleanSubject,
+            trustTier: requestedTier,
+            scopes: requestedScopes,
+            pkceChallenge
+          })
         })
-      })
-      const contentType = res.headers.get("content-type") ?? ""
-      if (res.ok && contentType.includes("application/json")) {
-        const data = (await res.json()) as {
-          id: string
-          token: string
-          trustTier: "trusted:sandbox" | "trusted:maintainer" | "untrusted:community"
-          scopes: string[]
-          strippedScopes: string[]
+        const contentType = res.headers.get("content-type") ?? ""
+        if (res.ok && contentType.includes("application/json")) {
+          const data = (await res.json()) as {
+            id: string
+            token: string
+            trustTier: "trusted:sandbox" | "trusted:maintainer" | "untrusted:community"
+            scopes: string[]
+            strippedScopes: string[]
+          }
+          if (!data.id || !data.token || !data.trustTier || !Array.isArray(data.scopes) || !Array.isArray(data.strippedScopes)) {
+            throw new Error("Invalid mint response")
+          }
+          setMinted({
+            id: data.id,
+            rawToken: data.token,
+            pkceVerifier,
+            pkceChallenge,
+            subject: cleanSubject,
+            trustTier: data.trustTier,
+            granted: data.scopes,
+            stripped: data.strippedScopes,
+            redeemed: false,
+            source: "live-do"
+          })
+        } else {
+          setRedeemLog(`Mint unconfirmed (HTTP ${res.status}).`)
         }
-        setMinted({
-          id: data.id,
-          rawToken: data.token,
-          pkceVerifier,
-          pkceChallenge,
-          subject: cleanSubject,
-          trustTier: data.trustTier,
-          granted: data.scopes,
-          stripped: data.strippedScopes,
-          redeemed: false,
-          source: "live-do"
-        })
+      } catch {
+        setRedeemLog("Mint unconfirmed. No live token was received.")
+      } finally {
         setMintBusy(false)
-        return
       }
-    } catch {
-      // Fallback to local preview when running static Vite dev without Worker backend
+      return
     }
 
     const personOnly = new Set<string>(snapshot.personOnlyActions)
@@ -174,43 +192,17 @@ export function McpAuthConsole({ snapshot, role }: McpAuthConsoleProps) {
 
     if (minted.source === "live-do") {
       try {
-        const res = await fetch("/smithersai/smithers-ci/mcp/exchange", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            token: minted.rawToken,
-            pkceVerifier: minted.pkceVerifier
-          })
-        })
-        const data = (await res.json()) as {
-          ok: boolean
-          leaseId?: string
-          leaseToken?: string
-          trustTier?: string
-          code?: string
-          message?: string
-        }
-        if (res.ok && data.ok && data.leaseToken && data.leaseId) {
-          setMinted({ ...minted, redeemed: true })
-          setActiveLease({
-            leaseId: data.leaseId,
-            leaseToken: data.leaseToken,
-            trustTier: data.trustTier ?? minted.trustTier
-          })
-          setRedeemLog(
-            `200 OK (Live SQLite DO): Burned ${minted.id} atomically with PKCE S256 and issued lease ${data.leaseId} (${data.trustTier}). Click again to verify 401 replay rejection.`
-          )
-        } else {
-          setMinted({ ...minted, redeemed: true })
-          setRedeemLog(
-            `${res.status} ${data.code ?? "rejected"} (Live SQLite DO): ${data.message ?? "Single-use token already burned."}`
-          )
-        }
+        const lease = await exchangeLive(minted.rawToken, minted.pkceVerifier)
+        setMinted({ ...minted, redeemed: true })
+        setActiveLease(lease)
+        setRedeemLog(`200 OK. Received live lease ${lease.leaseId} (${lease.trustTier}).`)
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : "No response"
+        setRedeemLog(`Live exchange unconfirmed. ${detail}`)
+      } finally {
         setRedeemBusy(false)
-        return
-      } catch {
-        // Fall through to local message
       }
+      return
     }
 
     if (minted.redeemed) {
@@ -218,23 +210,15 @@ export function McpAuthConsole({ snapshot, role }: McpAuthConsoleProps) {
       setRedeemBusy(false)
       return
     }
-    const localLease = `sms_${randomHex(32)}`
     setMinted({ ...minted, redeemed: true })
-    setActiveLease({
-      leaseId: `lease_${randomHex(6)}`,
-      leaseToken: localLease,
-      trustTier: minted.trustTier
-    })
-    setRedeemLog(
-      `200 OK: Burned ${minted.id} atomically and issued scoped session lease ${localLease.slice(0, 18)}... (${minted.trustTier}). Click again to verify replay rejection.`
-    )
+    setRedeemLog("Local preview only. Simulated exchange completed.")
     setRedeemBusy(false)
   }
 
   const handleRunPlayground = async () => {
     setPlaygroundBusy(true)
     const args: Record<string, unknown> =
-      playgroundTool === "wiki_search"
+      playgroundTool === "wiki_search" || playgroundTool === "mythical_history_outline"
         ? { query: playgroundQuery }
         : playgroundTool === "todo_draft"
           ? {
@@ -260,6 +244,11 @@ export function McpAuthConsole({ snapshot, role }: McpAuthConsoleProps) {
       params: { name: playgroundTool, arguments: args }
     }
 
+    if (preview) {
+      setPlaygroundOutput(JSON.stringify({ note: "Local preview only", request: rpcBody }, null, 2))
+      setPlaygroundBusy(false)
+      return
+    }
     const headers: Record<string, string> = { "content-type": "application/json" }
     if (activeLease) {
       headers.authorization = `Bearer ${activeLease.leaseToken}`
@@ -278,20 +267,10 @@ export function McpAuthConsole({ snapshot, role }: McpAuthConsoleProps) {
         setPlaygroundBusy(false)
         return
       }
+      setPlaygroundOutput(`Live request unconfirmed (HTTP ${res.status}).`)
     } catch {
-      // Static local Vite fallback
+      setPlaygroundOutput("Live request unconfirmed. Check the board before retrying.")
     }
-
-    setPlaygroundOutput(
-      JSON.stringify(
-        {
-          note: "Static local Vite preview (deploy or run `smithers-ci mcp serve` for live HTTP RPC)",
-          request: rpcBody
-        },
-        null,
-        2
-      )
-    )
     setPlaygroundBusy(false)
   }
 
@@ -358,9 +337,10 @@ export function McpAuthConsole({ snapshot, role }: McpAuthConsoleProps) {
       <section className="card">
         <div className="card-head">
           <div>
-            <h2 className="card-title">Live One-Time-Use Sandbox & Agent Auth Minter</h2>
+            <h2 className="card-title">{preview ? "Local preview" : "Live"} One-Time-Use Sandbox & Agent Auth Minter</h2>
             <p className="card-sub">
-              Calls the live Cloudflare Durable Object to mint a single-use <code>smo_</code> token with RFC 7636 PKCE S256, strict scope intersection, and atomic SQLite burn on first exchange.
+              {preview ? "Simulation only. No live token or lease will be issued." :
+                "Mint a single-use token with PKCE S256. The Worker consumes it on the first successful exchange."}
             </p>
           </div>
           <span className={`pill ${role === "maintainer" ? "pill-pass" : "pill-warn"}`}>
@@ -391,11 +371,12 @@ export function McpAuthConsole({ snapshot, role }: McpAuthConsoleProps) {
               <option value="untrusted:community">untrusted:community (read-only cache)</option>
             </select>
           </div>
-          <button className="btn btn-primary" disabled={mintBusy} onClick={() => void handleMintLive()}>
-            {mintBusy ? "Minting..." : "Mint Live One-Time smo_ Token"}
+          <button className="btn btn-primary" disabled={mintBusy || redeemBusy} onClick={handleMintLive}>
+            {mintBusy ? "Minting..." : preview ? "Simulate mint" : "Mint Live One-Time smo_ Token"}
           </button>
         </div>
 
+        {!minted && redeemLog && <p role="alert">{redeemLog}</p>}
         {minted ? (
           <div className="stat-card">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", flexWrap: "wrap", marginBottom: "0.65rem" }}>
@@ -405,13 +386,13 @@ export function McpAuthConsole({ snapshot, role }: McpAuthConsoleProps) {
                 </span>
                 <code>{minted.id}</code>
                 <span className={`pill ${minted.redeemed ? "pill-fail" : "pill-info"}`}>
-                  {minted.redeemed ? "BURNED" : "READY (SINGLE USE)"}
+                  {minted.redeemed ? "BURNED" : redeemLog ? "UNCONFIRMED" : "READY (SINGLE USE)"}
                 </span>
                 <span className="pill">
                   {minted.source === "live-do" ? "Live SQLite DO" : "Local Preview"}
                 </span>
               </div>
-              <button className="btn btn-sm" disabled={redeemBusy} onClick={() => void handleRedeemOnce()}>
+              <button className="btn btn-sm" disabled={redeemBusy} onClick={handleRedeemOnce}>
                 {minted.redeemed ? "Attempt Replay (Should Return 401)" : "Redeem Once -> Issue Lease"}
               </button>
             </div>
@@ -439,13 +420,14 @@ export function McpAuthConsole({ snapshot, role }: McpAuthConsoleProps) {
       <section className="card">
         <div className="card-head">
           <div>
-            <h2 className="card-title">Live Streamable HTTP MCP Playground</h2>
+            <h2 className="card-title">{preview ? "Local preview" : "Live"} Streamable HTTP MCP Playground</h2>
             <p className="card-sub">
-              Send real JSON-RPC 2.0 <code>tools/call</code> requests to the deployed Cloud MCP endpoint. Redeem a one-time token above to test authenticated writes or test <code>pr/merge</code> to verify the <code>-32003 person_only</code> wall.
+              {preview ? "Inspect a sample request without sending it." :
+                "Send JSON-RPC requests to the deployed Cloud MCP endpoint. Redeem a one-time token above for authenticated writes."}
             </p>
           </div>
           <span className={`pill ${activeLease ? "pill-pass" : "pill-info"}`}>
-            {activeLease ? `Authenticated: ${activeLease.leaseId}` : "Anonymous (Public Reads)"}
+            {preview ? "Local preview only" : activeLease ? `Authenticated: ${activeLease.leaseId}` : "Anonymous (Public Reads)"}
           </span>
         </div>
 
@@ -481,7 +463,7 @@ export function McpAuthConsole({ snapshot, role }: McpAuthConsoleProps) {
             />
           </div>
           <button className="btn btn-primary" disabled={playgroundBusy} onClick={() => void handleRunPlayground()}>
-            {playgroundBusy ? "Calling MCP..." : "Execute Live MCP RPC"}
+            {playgroundBusy ? "Calling MCP..." : preview ? "Preview request" : "Execute Live MCP RPC"}
           </button>
         </div>
 

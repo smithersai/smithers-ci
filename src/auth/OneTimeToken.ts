@@ -519,21 +519,6 @@ export function writeTokenFile(filePath: string, minted: MintedOneTimeToken): {
     throw new Error(`Refusing to overwrite existing token receipt file: ${receiptPath}`)
   }
 
-  const fd = openSync(absolute, "wx", 0o600)
-  try {
-    fchmodSync(fd, 0o600)
-    writeSync(fd, `${minted.rawToken}\n`, null, "utf8")
-  } catch (err) {
-    closeSync(fd)
-    try {
-      unlinkSync(absolute)
-    } catch {
-      // ignore cleanup error
-    }
-    throw err
-  }
-  closeSync(fd)
-
   const receipt = {
     id: minted.id,
     digest: minted.digest,
@@ -550,21 +535,36 @@ export function writeTokenFile(filePath: string, minted: MintedOneTimeToken): {
     mcpEndpoint: minted.mcpEndpoint
   }
 
-  try {
-    const rfd = openSync(receiptPath, "wx", 0o600)
+  const created: string[] = []
+  const publish = (path: string, text: string) => {
+    const fd = openSync(path, "wx", 0o600)
+    created.push(path)
     try {
-      fchmodSync(rfd, 0o600)
-      writeSync(rfd, `${JSON.stringify(receipt, null, 2)}\n`, null, "utf8")
+      fchmodSync(fd, 0o600)
+      const bytes = Buffer.from(text)
+      for (let offset = 0; offset < bytes.length;) {
+        const count = writeSync(fd, bytes, offset, bytes.length - offset)
+        if (count <= 0) throw new Error("File write made no progress")
+        offset += count
+      }
     } finally {
-      closeSync(rfd)
+      closeSync(fd)
     }
-  } catch (err) {
-    try {
-      unlinkSync(absolute)
-    } catch {
-      // ignore cleanup error
+  }
+  try {
+    publish(absolute, `${minted.rawToken}\n`)
+    publish(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`)
+  } catch (error) {
+    const failures: unknown[] = []
+    for (const path of created.reverse()) {
+      try {
+        unlinkSync(path)
+      } catch (cleanup) {
+        failures.push(cleanup)
+      }
     }
-    throw err
+    if (failures.length) throw new AggregateError([error, ...failures], "Token file rollback incomplete")
+    throw error
   }
 
   return { tokenPath: absolute, receiptPath }

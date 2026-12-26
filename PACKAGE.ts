@@ -2,61 +2,68 @@
 // Stratifies fast-check (seconds), medium-check (audit + wiki + home + history),
 // and full-check (UI build + full bundle) so unchanged targets replay from
 // https://build.smithers.sh without rerunning.
+const runtimeInputs = ["package.json", "bun.lock", "bin/smithers-ci.mjs", "src/**/*.ts"]
+const snapshotInputs = [
+  ...runtimeInputs, "scripts/generate-snapshot.ts", "PACKAGE.ts", "tsconfig.json",
+  ".github/workflows/*.yml", ".github/workflows/*.yaml", ".smithers/*.json", ".smithers/WORKSPACE.ts",
+  "README.md", "CONTRIBUTING.md", "MAINTAINERS.md", "SKILL.md", "skills/**/*.md", "wiki/**/*.md",
+  "history/**/*.json", "app/src/data/FactorySnapshot.ts"
+]
+const initInputs = [
+  ...runtimeInputs, "PACKAGE.ts", "WORKSPACE.ts", ".smithers/WORKSPACE.ts", ".smithers/WORKSPACE.smithers",
+  ".smithers/*.json", ".agents/skills/**/*.md", ".smithers/flows/**/*.mdx", ".github/workflows/*.yml",
+  ".github/workflows/*.yaml", "tsconfig*.json", "wiki/index.md"
+]
+const appInputs = ["app/index.html", "app/public/favicon.svg", "app/src/**/*", "app/vite.config.ts"]
+const checkInputs = [
+  ...snapshotInputs, ...initInputs, ...appInputs, ".gitignore", ".github/**/*.yml", "worker/**/*.ts",
+  "scripts/**/*.ts", "verify/property.ts", "vitest.config.ts", "bench/**/*.ts"
+]
+
 export const Package = {
   name: "smithers-ci",
   targets: {
     typecheck: {
       kind: "check",
       command: "bun run typecheck",
-      inputs: ["tsconfig.json", "src/**/*.ts", "bench/**/*.ts", "app/src/**/*.{ts,tsx}", "worker/**/*.ts", "scripts/**/*.ts"]
+      inputs: checkInputs
     },
     test: {
       kind: "test",
       command: "bun run test",
-      inputs: [
-        ".gitignore", ".github/workflows/*.yml", ".smithers/*.json", ".smithers/WORKSPACE.ts",
-        "PACKAGE.ts", "package.json", "tsconfig.json", "vitest.config.ts", "README.md", "CONTRIBUTING.md", "MAINTAINERS.md",
-        "bin/smithers-ci.mjs", "src/**/*.ts", "worker/**/*.ts", "scripts/**/*.ts", "app/src/**/*.{ts,tsx}", "wiki/**/*", "history/**/*.json"
-      ]
+      inputs: checkInputs
     },
     wikiCheck: {
       kind: "docs",
       command: "bun run wiki:check",
-      inputs: ["wiki/**/*.md", "src/wiki/WikiEngine.ts", ".smithers/coding-project.json"]
+      inputs: [...runtimeInputs, "wiki/**/*.md", ".smithers/coding-project.json"]
     },
     homeCheck: {
       kind: "check",
       command: "bun run home:check",
-      inputs: [".smithers/home.json", "src/factory/Audience.ts"]
+      inputs: [...runtimeInputs, ".smithers/home.json"]
     },
     historyVerify: {
       kind: "check",
       command: "bun run history:verify",
-      inputs: ["history/mythical-history.json", "src/history/MythicalHistory.ts"]
+      inputs: [...runtimeInputs, "history/mythical-history.json"]
     },
     initCheck: {
       kind: "check",
       command: "bun run init:check",
-      inputs: [
-        "src/init/**/*.ts",
-        ".agents/skills/**/*.md",
-        ".smithers/flows/**/*.mdx",
-        ".smithers/ci-acceleration.json",
-        ".github/workflows/*.yml",
-        "package.json",
-        "tsconfig.json"
-      ]
+      inputs: initInputs
     },
     audit: {
       kind: "audit",
       command: "bun run audit",
+      inputs: snapshotInputs,
       deps: ["typecheck", "test", "initCheck", "wikiCheck", "homeCheck", "historyVerify"],
       outputs: [".smithers/reports/lighthouse-audit.json", ".smithers/reports/lighthouse-audit.html"]
     },
     benchSmoke: {
       kind: "bench",
       command: "bun run bench -- --smoke",
-      inputs: ["bench/**/*.ts", "src/ci/**/*.ts", "src/store/**/*.ts", "src/trust/**/*.ts", "worker/FactoryHubDO.ts", "scripts/generate-snapshot.ts"]
+      inputs: [...snapshotInputs, "bench/**/*.ts", "worker/**/*.ts"]
     },
     formalCheck: {
       kind: "check",
@@ -67,12 +74,22 @@ export const Package = {
       kind: "build",
       command: "bun run build:ui",
       deps: ["audit"],
-      inputs: ["app/**/*", "scripts/generate-snapshot.ts"],
+      inputs: [...appInputs, ...snapshotInputs],
       outputs: ["dist/ui/**"]
+    },
+    checkPackage: {
+      kind: "check",
+      command: "bun run check:package",
+      inputs: [
+        ...runtimeInputs, "scripts/*.mjs", "tsconfig.json", "tsconfig.package.json", "LICENSE", "README.md",
+        "SKILL.md", "skills/**/*.md", ".smithers/flows/**/*.mdx", ".smithers/home.json",
+        ".smithers/factory.json", "wiki/**/*.md", "history/**/*.json"
+      ],
+      outputs: ["dist/npm/*.tgz"]
     },
     ci: {
       kind: "group",
-      deps: ["typecheck", "test", "initCheck", "wikiCheck", "homeCheck", "historyVerify", "audit", "buildUi"]
+      deps: ["typecheck", "test", "initCheck", "wikiCheck", "homeCheck", "historyVerify", "audit", "buildUi", "checkPackage"]
     }
   }
 } as const

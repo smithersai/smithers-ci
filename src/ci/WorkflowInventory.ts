@@ -85,7 +85,9 @@ export function inventoryGithubWorkflows(repoRoot: string): RepositoryWorkflowIn
 
   for (const file of files) {
     const raw = readFileSync(join(workflowsDir, file), "utf8")
-    const lines = raw.split(/\r?\n/)
+    const lines = raw.split(/\r?\n/).map((line) =>
+      line.replace(/^( *)["']([\w-]+)["']\s*:/, "$1$2:").replace(/\s+#.*$/, "")
+    )
     const nameMatch = raw.match(/^name:\s*(.+)$/m)
     const workflowName = nameMatch ? nameMatch[1]!.trim().replace(/^["']|["']$/g, "") : file
 
@@ -96,6 +98,7 @@ export function inventoryGithubWorkflows(repoRoot: string): RepositoryWorkflowIn
       if (clean && !triggers.includes(clean)) triggers.push(clean)
     }
     let inOn = false
+    let triggerIndent: number | undefined
     for (const line of lines) {
       if (/^on:\s*(?:#.*)?$/.test(line)) {
         inOn = true
@@ -119,9 +122,10 @@ export function inventoryGithubWorkflows(repoRoot: string): RepositoryWorkflowIn
           continue
         }
         if (/^\s*#/.test(line) || line.trim() === "") continue
-        const mapMatch = line.match(/^  ["']?([a-z_]+)["']?:\s*(?:#.*)?$|^  ["']?([a-z_]+)["']?:/)
-        const seqMatch = line.match(/^  -\s+["']?([a-z_]+)["']?\s*(?:#.*)?$/)
-        const matched = mapMatch?.[1] ?? mapMatch?.[2] ?? seqMatch?.[1]
+        const indent = line.length - line.trimStart().length
+        triggerIndent ??= indent
+        if (indent !== triggerIndent) continue
+        const matched = line.trim().match(/^([a-z_]+):/)?.[1] ?? line.trim().match(/^-\s+["']?([a-z_]+)["']?$/)?.[1]
         if (matched) addTrigger(matched)
       }
     }
@@ -131,6 +135,7 @@ export function inventoryGithubWorkflows(repoRoot: string): RepositoryWorkflowIn
     // Parse top-level `jobs:` blocks
     const jobs: WorkflowJobSummary[] = []
     let inJobs = false
+    let jobIndent: number | undefined
     let currentJobId: string | null = null
     let currentJobLines: string[] = []
 
@@ -138,9 +143,25 @@ export function inventoryGithubWorkflows(repoRoot: string): RepositoryWorkflowIn
       if (!currentJobId) return
       const block = currentJobLines.join("\n")
       const uncommented = stripYamlCommentLines(block)
-      const jobName = uncommented.match(/^    name:\s*(.+)$/m)?.[1]?.trim().replace(/^["']|["']$/g, "") ?? currentJobId
-      const runsOn = uncommented.match(/^    runs-on:\s*(.+)$/m)?.[1]?.trim() ?? "unknown"
-      const stepsCount = (uncommented.match(/^      - /gm) ?? []).length
+      const content = currentJobLines.filter((line) => line.trim() && !line.trimStart().startsWith("#"))
+      const propertyIndent = content[0]?.search(/\S/) ?? 0
+      let jobName = currentJobId
+      let runsOn = "unknown"
+      let stepsCount = 0
+      let inSteps = false
+      let stepIndent: number | undefined
+      for (const line of content) {
+        const depth = line.search(/\S/)
+        const value = line.trim()
+        if (depth === propertyIndent && !value.startsWith("-")) {
+          inSteps = /^steps:\s*$/.test(value)
+          if (value.startsWith("name:")) jobName = cleanTriggerToken(value.slice(5))
+          if (value.startsWith("runs-on:")) runsOn = value.slice(8).trim() || "unknown"
+        } else if (inSteps && /^-(?:\s|$)/.test(value)) {
+          stepIndent ??= depth
+          if (depth === stepIndent) stepsCount++
+        }
+      }
       const usesCacheWriteSecret = WRITE_SECRET_RE.test(uncommented)
       const usesDeploySecret = DEPLOY_SECRET_RE.test(uncommented)
       const usesNpmSecret = NPM_SECRET_RE.test(uncommented)
@@ -178,8 +199,8 @@ export function inventoryGithubWorkflows(repoRoot: string): RepositoryWorkflowIn
           inJobs = false
           continue
         }
-        const jobMatch = line.match(/^  ([A-Za-z0-9_-]+):\s*$/)
-        if (jobMatch?.[1]) {
+        const jobMatch = line.match(/^ +([A-Za-z0-9_-]+):\s*$/)
+        if (jobMatch?.[1] && (jobIndent ??= line.search(/\S/)) === line.search(/\S/)) {
           flushJob()
           currentJobId = jobMatch[1]
           currentJobLines = []

@@ -7,6 +7,7 @@ import {
   writeFileSync
 } from "node:fs"
 import { dirname, join, relative, resolve, sep } from "node:path"
+import { inspectTsconfig } from "../ci/Tsconfig.ts"
 import { inventoryGithubWorkflows } from "../ci/WorkflowInventory.ts"
 import {
   GENERATED_MARKDOWN_HEADER,
@@ -86,7 +87,7 @@ export interface ReviewPreventionItem {
   readonly category: "security" | "architecture" | "correctness" | "tests" | "docs" | "ci-reliability" | "hygiene"
   readonly reviewIssueEliminated: string
   readonly gateMechanism: string
-  readonly statusInRepo: "caught_now" | "enforced_by_init" | "recommended_gate"
+  readonly statusInRepo: "caught_now" | "recommended_gate" | "enforced_by_init"
   readonly evidence: ReadonlyArray<string>
   readonly estimatedCachedCost: string
   readonly falsePositiveGuard: string
@@ -361,17 +362,7 @@ export function detectRepoProfile(repoRoot: string): DetectedRepoProfile {
     .filter((wf) => wf.handlesUntrustedPrs && !wf.hasConcurrencyCancel)
     .map((wf) => wf.file)
 
-  let tsconfigStrict: boolean | null = null
-  let tsconfigNoUncheckedIndexedAccess: boolean | null = null
-  const tsconfig = readJsonSafe(join(root, "tsconfig.json"))
-  if (tsconfig) {
-    const compiler =
-      typeof tsconfig.compilerOptions === "object" && tsconfig.compilerOptions
-        ? (tsconfig.compilerOptions as Record<string, unknown>)
-        : {}
-    tsconfigStrict = compiler.strict === true
-    tsconfigNoUncheckedIndexedAccess = compiler.noUncheckedIndexedAccess === true
-  }
+  const { strict: tsconfigStrict, noUncheckedIndexedAccess: tsconfigNoUncheckedIndexedAccess } = inspectTsconfig(root)
 
   const hasWiki = safeFileExists(root, "wiki") && existsSync(join(root, "wiki", "index.md"))
   const hasHomeManifest = safeFileExists(root, ".smithers/home.json")
@@ -533,7 +524,7 @@ function buildSpeedupLevers(profile: DetectedRepoProfile, targetSpeedupFactor: n
   levers.push({
     id: "propose-first-frontier-unlocks",
     layer: 7,
-    title: "Propose-first frontier unlocks if physical floor blocks 10x+",
+    title: `Propose-first frontier unlocks if physical floor blocks ${goal}+`,
     expectedImpact: "Unlocks remaining 2x to 5x when heavy stress/e2e suites dominate the floor",
     approvalMode: "propose_first",
     appliesBecause: `Provides an honest, user-approved path whenever irreducible stress/e2e suites sit above the ${goal} target wall time.`,
@@ -554,8 +545,8 @@ function buildReviewIssuesEliminated(profile: DetectedRepoProfile): ReadonlyArra
   const secEvidence = hasSecurityFindings
     ? profile.workflows.flatMap((w) => w.securityFindings)
     : profile.workflows.length > 0
-      ? [`Verified ${profile.workflows.length} GitHub workflow(s) (${profile.totalWorkflowJobs} jobs) with 0 untrusted secret or persist-credentials findings.`]
-      : ["No .github/workflows/*.yml files yet; gate automatically audits every new workflow added in future PRs."]
+      ? [`Scanned ${profile.workflows.length} GitHub workflow(s) (${profile.totalWorkflowJobs} jobs) with 0 untrusted secret or persist-credentials findings.`]
+      : ["No GitHub workflows detected. Add a workflow check when creating them."]
 
   items.push({
     id: "untrusted-pr-secret-and-token-leaks",
@@ -563,7 +554,7 @@ function buildReviewIssuesEliminated(profile: DetectedRepoProfile): ReadonlyArra
     reviewIssueEliminated:
       "Reviewers repeatedly flagging missing `persist-credentials: false` or write/deploy/publish secrets exposed to untrusted pull requests.",
     gateMechanism: "`smithers-ci inventory` static workflow trust-boundary audit + `.smithers/flows/ci-verify/flow.mdx`.",
-    statusInRepo: hasSecurityFindings ? "caught_now" : "enforced_by_init",
+    statusInRepo: hasSecurityFindings ? "caught_now" : "recommended_gate",
     evidence: secEvidence,
     estimatedCachedCost: "< 50ms",
     falsePositiveGuard: "Pure deterministic static parse of workflow triggers, secret references, and checkout flags with exact file:job diagnostics."
@@ -576,12 +567,12 @@ function buildReviewIssuesEliminated(profile: DetectedRepoProfile): ReadonlyArra
     reviewIssueEliminated:
       "Reviewers asking why rapid PR pushes clog runner queues or wait on stale workflow runs from outdated commits.",
     gateMechanism: "`smithers-ci init` workflow concurrency audit + `ci-accelerate` PR cancellation check.",
-    statusInRepo: missingConcurrency ? "caught_now" : "enforced_by_init",
+    statusInRepo: missingConcurrency ? "caught_now" : "recommended_gate",
     evidence: missingConcurrency
       ? profile.workflowsMissingConcurrency.map((f) => `.github/workflows/${f} handles pull requests without concurrency cancel-in-progress: true`)
       : profile.workflows.length > 0
         ? ["All pull request workflows either configure concurrency cancellation or have no untrusted PR triggers."]
-        : ["New pull request workflows scaffolded or reviewed under `smithers-ci-10x` enforce concurrency cancellation by default."],
+        : ["Consider concurrency cancellation for new pull request workflows."],
     estimatedCachedCost: "< 20ms",
     falsePositiveGuard: "Applies only to pull request workflows; never flags main-branch deploy or release workflows."
   })
@@ -592,7 +583,7 @@ function buildReviewIssuesEliminated(profile: DetectedRepoProfile): ReadonlyArra
     reviewIssueEliminated:
       "Reviewers catching CI false-greens caused by stale cache keys, missing lockfiles, or steps silently reading undeclared files.",
     gateMechanism: "Kernel-recorded `smthrs-observe` input tracking + `smithers-ci replay` 0-mismatch verification + frozen lockfile check.",
-    statusInRepo: !profile.hasLockfile && profile.ecosystems.length > 0 ? "caught_now" : "enforced_by_init",
+    statusInRepo: !profile.hasLockfile && profile.ecosystems.length > 0 ? "caught_now" : "recommended_gate",
     evidence: !profile.hasLockfile && profile.ecosystems.length > 0
       ? [`Detected ${profile.ecosystems.join(", ")} without a committed lockfile; installs cannot be deterministically cached until locked.`]
       : [
@@ -612,10 +603,10 @@ function buildReviewIssuesEliminated(profile: DetectedRepoProfile): ReadonlyArra
       reviewIssueEliminated:
         "Reviewers catching unsafe `undefined` array/map lookups, implicit `any`, or strict TypeScript regressions late in PR review.",
       gateMechanism: "Cached incremental strict typecheck (`tsc --noEmit` with `strict: true` and `noUncheckedIndexedAccess: true`) in fast-check.",
-      statusInRepo: strictGap ? "caught_now" : "enforced_by_init",
+      statusInRepo: strictGap ? "caught_now" : "recommended_gate",
       evidence: [
         profile.tsconfigStrict === null
-          ? "No root tsconfig.json detected; add strict compiler options when introducing TypeScript targets."
+          ? "Strict compiler settings unknown. Check the effective project configuration."
           : `tsconfig.json strict=${String(profile.tsconfigStrict)}, noUncheckedIndexedAccess=${String(profile.tsconfigNoUncheckedIndexedAccess)}.`
       ],
       estimatedCachedCost: "< 2s (0ms on unaffected packages)",
@@ -629,10 +620,10 @@ function buildReviewIssuesEliminated(profile: DetectedRepoProfile): ReadonlyArra
     reviewIssueEliminated:
       "Reviewers catching accidental circular imports, cross-layer dependency leaks, or edits that force unrelated packages to rebuild and retest.",
     gateMechanism: "Automated import-cycle & explicit target-input gate (`smithers-ci-10x` Layer 2 + `smithers-ci-review-gates`).",
-    statusInRepo: !profile.hasPackageTargets ? "recommended_gate" : "enforced_by_init",
+    statusInRepo: "recommended_gate",
     evidence: [
       profile.hasPackageTargets
-        ? "PACKAGE.ts declares granular targets with explicit input globs."
+        ? "PACKAGE.ts detected. Verify declared inputs and import-cycle checks separately."
         : "No root PACKAGE.ts target graph found yet; `ci-accelerate` scaffolds explicit per-package targets and a shrinking-to-zero cycle allowlist."
     ],
     estimatedCachedCost: "< 300ms",
@@ -661,11 +652,11 @@ function buildReviewIssuesEliminated(profile: DetectedRepoProfile): ReadonlyArra
     reviewIssueEliminated:
       "Reviewers catching broken internal doc/wiki links, missing architecture diagrams, stale generated artifacts, or forbidden copy/brand leaks.",
     gateMechanism: "`smithers-ci wiki check` + `smithers-ci home check` + `smithers-ci audit` public copy hygiene check.",
-    statusInRepo: profile.hasWiki || profile.hasHomeManifest ? "enforced_by_init" : "recommended_gate",
+    statusInRepo: "recommended_gate",
     evidence: [
-      profile.hasWiki ? "wiki/index.md detected and verified by `smithers-ci wiki check`." : "Add `wiki/` or docs parity target via `ci-review-gates`.",
+      profile.hasWiki ? "wiki/index.md detected. Run `smithers-ci wiki check`." : "Add `wiki/` or docs parity target via `ci-review-gates`.",
       profile.hasHomeManifest
-        ? ".smithers/home.json detected and validated by `smithers-ci home check`."
+        ? ".smithers/home.json detected. Run `smithers-ci home check`."
         : "Public copy hygiene checks keep README and docs free of broken links and drift."
     ],
     estimatedCachedCost: "< 100ms",
@@ -678,10 +669,10 @@ function buildReviewIssuesEliminated(profile: DetectedRepoProfile): ReadonlyArra
     reviewIssueEliminated:
       "Reviewers worrying that external PRs or autonomous agents could poison shared build caches, forge gate passes, or merge without a human.",
     gateMechanism: "3-tier `ExecutionTrust` isolation, untrusted-cas separation, single-use `smo_` PKCE tokens, and hard `person_only` boundaries.",
-    statusInRepo: "enforced_by_init",
+    statusInRepo: "recommended_gate",
     evidence: [
-      "Untrusted community runs get warm read-only cache hits while writes and merge-gate satisfaction are structurally blocked.",
-      "Person-only actions (pr/merge, todo/commit, release/publish, secrets/write) are never callable by agents."
+      "Verify that community runs can read warm cache entries and cannot write shared cache entries or satisfy merge gates.",
+      "Verify enforcement of person-only actions before enabling agent writes."
     ],
     estimatedCachedCost: "< 10ms",
     falsePositiveGuard: "Structural runtime boundary; zero noisy lint alerts for contributors."
@@ -799,7 +790,11 @@ function planInitFiles(
     desired.push({
       relativePath: `.smithers/flows/${wf.id}/flow.mdx`,
       kind: "workflow",
-      content: wf.content({ targetSpeedupFactor: plan.targetSpeedupFactor })
+      content: wf.content({
+        targetSpeedupFactor: plan.targetSpeedupFactor,
+        skillRoots: agents.map((agent) => SKILL_ROOT_BY_AGENT[agent]),
+        initCommand: initCommand(plan)
+      })
     })
   }
 
@@ -973,9 +968,7 @@ export function formatInitReport(result: InitExecutionResult): string {
     const badge =
       item.statusInRepo === "caught_now"
         ? "CAUGHT NOW"
-        : item.statusInRepo === "enforced_by_init"
-          ? "ENFORCED  "
-          : "GATE READY"
+        : "RECOMMENDED"
     lines.push(`  [${badge}] (${item.category}) ${item.reviewIssueEliminated}`)
     lines.push(`      Gate: ${item.gateMechanism} | Cost: ${item.estimatedCachedCost}`)
     if (item.evidence[0]) {
@@ -994,6 +987,11 @@ export function formatInitReport(result: InitExecutionResult): string {
   )
 
   return lines.join("\n")
+}
+
+export function initCommand(plan: CiAccelerationPlan): string {
+  const agents = [...new Set(plan.installedSkills.map((file) => file.split("/")[0]!.slice(1)))]
+  return `smithers-ci init --agents ${agents.join(",")} --target-speedup ${plan.targetSpeedupFactor}`
 }
 
 export function formatInitAgentBrief(plan: CiAccelerationPlan): string {
@@ -1041,7 +1039,8 @@ export function formatInitAgentBrief(plan: CiAccelerationPlan): string {
   lines.push(
     "",
     "## Install Into Repository",
-    "Run `bunx smithers-ci init` to scaffold `.agents/skills/smithers-ci-10x/SKILL.md`, `.agents/skills/smithers-ci-review-gates/SKILL.md`, `.smithers/flows/ci-accelerate/flow.mdx`, `.smithers/flows/ci-review-gates/flow.mdx`, `.smithers/flows/ci-verify/flow.mdx`, and `.smithers/ci-acceleration.json`."
+    `Run \`${initCommand(plan)}\` and verify with \`${initCommand(plan)} --check\`.`,
+    ...[...plan.installedSkills, ...plan.installedWorkflows, ".smithers/ci-acceleration.json"].map((file) => `- ${file}`)
   )
 
   return lines.join("\n")

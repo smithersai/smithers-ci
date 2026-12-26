@@ -15,14 +15,10 @@ flowchart LR
 Never hand long-lived credentials to a container or external agent. Mint a single-use `smo_` token that burns atomically on first exchange:
 
 ```sh
-node --experimental-strip-types bin/smithers-ci.mjs auth mint \
-  --subject sandbox:cfbox-01 \
-  --tier trusted:sandbox \
-  --ttl 300 \
-  --out .smithers/tokens/cfbox-01
+node --experimental-strip-types bin/smithers-ci.mjs mcp serve --mint-bootstrap --subject sandbox:cfbox-01
 ```
 
-This creates a mode-600 token file and companion `.json` scope receipt. Person-only actions (`pr/merge`, `todo/commit`, `release/publish`, `secrets/write`) are stripped automatically at mint time and refused with `403 person_only` at runtime.
+Keep this loopback server running and use the printed exchange URL. Keep bootstrap output private. The separate `auth mint --demo` command produces non-redeemable samples. Person-only actions (`pr/merge`, `todo/commit`, `release/publish`, `secrets/write`) are stripped automatically at mint time and refused with JSON-RPC code `-32003` at runtime.
 
 ## Automated Mirror Releases
 

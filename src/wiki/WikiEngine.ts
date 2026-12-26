@@ -1,3 +1,4 @@
+import { wikiLink } from "./Links.ts"
 import { createHash } from "node:crypto"
 import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs"
 import { join, resolve } from "node:path"
@@ -72,19 +73,20 @@ export function loadWikiGraph(wikiDir: string): WikiGraph {
   const draftPages = files.map((file) => {
     const filePath = join(dir, file)
     const raw = readFileSync(filePath, "utf8")
-    const { meta, body } = parseFrontmatter(raw)
+    const { meta, body } = parseFrontmatter(raw.replace(/\r\n?/g, "\n"))
     const slug = file.replace(/\.md$/, "").toLowerCase()
     const firstHeading = body.match(/^#\s+(.+)$/m)?.[1]?.trim()
     const title = meta.title ?? firstHeading ?? slug
     const summary = meta.summary ?? meta.description ?? ""
     const owner = meta.owner ?? "smithers-ci"
     const sha256 = createHash("sha256").update(raw, "utf8").digest("hex")
-    const hasDiagram = body.includes("```mermaid") || body.includes("```text") || body.includes("<svg")
+    const firstBlock = body.trimStart().replace(/^# [^\n]*\n\s*/, "")
+    const hasDiagram = /^(?:```(?:mermaid|text)[ \t]*\n(?=\s*\S)[\s\S]+?\n```(?:\n|$)|<svg\b[^>]*>[\s\S]*?<\/svg>)/.test(firstBlock)
 
     const linksOut = Array.from(
       new Set(
-        Array.from(stripCodeForWikilinks(body).matchAll(/\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|[^\]]+)?\]\]/g))
-          .map((m) => (m[1] ?? "").trim().toLowerCase())
+        Array.from(stripCodeForWikilinks(body).matchAll(/\[\[([^\]]+)\]\]/g))
+          .map((m) => wikiLink(m[1] ?? "").slug)
           .filter((s) => s.length > 0)
       )
     )

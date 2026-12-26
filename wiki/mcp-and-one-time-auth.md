@@ -20,8 +20,8 @@ sequenceDiagram
 Every coding agent (Claude Code, Codex, Antigravity, Cursor) can interact with `smithers-ci` in three ways:
 
 1. **Agent Skills (raw Markdown):** Install all three skills (`smithers-ci`, `smithers-ci-10x`, `smithers-ci-review-gates`) via `npx skills add smithersai/smithers-ci`, or fetch directly from the Factory Worker at `/SKILL.md`, `/skills/smithers-ci/SKILL.md`, `/skills/smithers-ci-10x/SKILL.md`, and `/skills/smithers-ci-review-gates/SKILL.md`.
-2. **Local Stdio MCP (`bunx smithers-ci mcp`):** Zero-HTTP-port JSON-RPC 2.0 server over stdin/stdout exposing all 21 tools directly against the current repository (`repo_tree`, `repo_read_file`, `ci_init_plan`, live `audit_run`, wiki, history, and trust policy).
-3. **Remote Streamable HTTP MCP:** Public endpoint at `https://smithers.sh/smithersai/smithers-ci/mcp` and `https://smithers-ci-factory.willcory10.workers.dev/mcp` (or locally via `bunx smithers-ci mcp serve --port 7440`).
+2. **Local Stdio MCP (`smithers-ci mcp`):** Zero-HTTP-port JSON-RPC 2.0 server over stdin/stdout exposing 15 read tools directly against the current repository (`repo_tree`, `repo_read_file`, `ci_init_plan`, live `audit_run`, wiki, history, and trust policy).
+3. **Remote Streamable HTTP MCP:** Public endpoint at `https://smithers.sh/smithersai/smithers-ci/mcp` and `https://smithers-ci-factory.willcory10.workers.dev/mcp` with 18 tools. Local `smithers-ci mcp serve --port 7440` supports all 21 tools and scoped audit storage.
 
 ## One-Time-Use Authentication for Sandboxes
 
@@ -30,7 +30,7 @@ Long-lived static API keys leak easily inside ephemeral containers. Instead, Smi
 - **Stored as SHA-256 digest only:** Raw tokens never touch persistent storage, audit tables, or logs.
 - **Atomic burn on redemption:** The first exchange marks `redeemedAt` before issuing a short-lived `sms_` session lease. Any replay returns `already_redeemed`.
 - **Automatic scope intersection:** Requesting `cache:write` on an `untrusted:community` token or requesting any person-only action (`pr/merge`, `todo/commit`, `release/publish`, `secrets/write`) automatically strips those scopes at mint time.
-- **Safe file handoff:** `smithers-ci auth mint --out <path>` creates a fresh mode-600 file and companion `.json` scope receipt, refusing symlinks, overwrites, or world-writable directories.
+- **Local handoff** uses `smithers-ci mcp serve --mint-bootstrap`. Exchange at the printed address while that same process is running. Keep its output private. Standalone `auth mint --demo` is a non-redeemable example.
 
 ## Related Pages
 

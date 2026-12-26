@@ -32,7 +32,7 @@ const DIAGRAMS: Readonly<Record<string, DiagramSpec>> = {
       { x: 174, y: 24, w: 142, h: 58, label: "smthrs-observe", sub: "seccomp + bwrap", tone: "info" },
       { x: 348, y: 24, w: 162, h: 58, label: "Shared Object Store", sub: "build.smithers.sh", tone: "pass" },
       { x: 542, y: 24, w: 198, h: 58, label: "Lighthouse Audit", sub: "6 Categories (0-100)", tone: "accent" },
-      { x: 174, y: 116, w: 185, h: 56, label: "Authenticated Cloud MCP", sub: "21 tools · smo_ auth", tone: "info" },
+      { x: 174, y: 116, w: 185, h: 56, label: "Authenticated Cloud MCP", sub: "18 tools · smo_ auth", tone: "info" },
       { x: 382, y: 116, w: 184, h: 56, label: "Personalized Factory UI", sub: "Maintainer · Contrib · View", tone: "accent" },
       { x: 590, y: 116, w: 150, h: 56, label: "GitHub Mirror", sub: "Auto Docs & Release", tone: "pass" }
     ],
@@ -205,9 +205,9 @@ function strokeForTone(tone: DiagramNode["tone"]): string {
   }
 }
 
-export function WikiDiagram({ slug }: { readonly slug: string }) {
+export function WikiDiagram({ slug, source }: { readonly slug: string; readonly source?: string }) {
   const spec = DIAGRAMS[slug]
-  if (!spec) return null
+  if (!spec) return <pre className="code-block">{source}</pre>
 
   return (
     <div className="wiki-diagram-card">

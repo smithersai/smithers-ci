@@ -103,6 +103,17 @@ describe("FactoryState", () => {
       { signingSecret: SECRET, now: () => NOW }
     )
 
+    const original = [...factory.listChangesets()]
+    const tip = original.at(-1)!
+    const propose = (parentId: string) => factory.proposeChangeset({
+      parentId, branch: "next", title: "Next proposal", diffSummary: "summary"
+    }, agentExec)
+    for (const invalid of ["missing", original[0]!.id, `cs-${String(tip.stackPosition + 1).padStart(2, "0")}`]) {
+      expect(() => propose(invalid)).toThrow(/stack tip/)
+    }
+    expect(factory.listChangesets()).toEqual(original)
+    expect(propose(tip.id).parentId).toBe(tip.id)
+
     const drafted = factory.draftTodo({ title: "Add Rust crate split", body: "Split cargo targets" }, agentExec)
     expect(drafted.author).toBe("roninjin10 (agent)")
     expect(drafted.status).toBe("draft")

@@ -1,5 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { join, resolve } from "node:path"
+import { inspectTsconfig } from "../ci/Tsconfig.ts"
+import { loadWikiGraph } from "../wiki/WikiEngine.ts"
 import { inventoryGithubWorkflows } from "../ci/WorkflowInventory.ts"
 import { validateHomeJson } from "../factory/Audience.ts"
 import { type MythicalHistorySnapshot, verifyMythicalHistory } from "../history/MythicalHistory.ts"
@@ -155,29 +157,6 @@ function measure<T>(fn: () => T): { readonly value: T; readonly durationMs: numb
   return { value, durationMs: Math.max(0, Math.round(performance.now() - start)) }
 }
 
-function inspectTsconfig(repoRoot: string): {
-  readonly exists: boolean
-  readonly strict: boolean
-  readonly noUncheckedIndexedAccess: boolean
-} {
-  const path = join(repoRoot, "tsconfig.json")
-  if (!existsSync(path)) {
-    return { exists: false, strict: false, noUncheckedIndexedAccess: false }
-  }
-  try {
-    const parsed = JSON.parse(readFileSync(path, "utf8")) as {
-      compilerOptions?: { strict?: boolean; noUncheckedIndexedAccess?: boolean }
-    }
-    return {
-      exists: true,
-      strict: parsed.compilerOptions?.strict === true,
-      noUncheckedIndexedAccess: parsed.compilerOptions?.noUncheckedIndexedAccess === true
-    }
-  } catch {
-    return { exists: true, strict: false, noUncheckedIndexedAccess: false }
-  }
-}
-
 function scanPublicProseHygiene(repoRoot: string): {
   readonly filesScanned: number
   readonly emDashHits: ReadonlyArray<string>
@@ -208,36 +187,13 @@ function scanPublicProseHygiene(repoRoot: string): {
   return { filesScanned: candidates.length, emDashHits, jjhubHits }
 }
 
-function inspectWikiDirectory(repoRoot: string): {
-  readonly pageCount: number
-  readonly brokenLinks: ReadonlyArray<string>
-  readonly pagesWithDiagrams: number
-} {
-  const wikiDir = join(repoRoot, "wiki")
-  if (!existsSync(wikiDir)) {
-    return { pageCount: 0, brokenLinks: [], pagesWithDiagrams: 0 }
+function inspectWikiDirectory(repoRoot: string) {
+  const graph = loadWikiGraph(join(repoRoot, "wiki"))
+  return {
+    pageCount: graph.pages.length,
+    brokenLinks: graph.brokenLinks,
+    pagesWithDiagrams: graph.pages.length - graph.pagesWithoutDiagrams.length
   }
-  const files = readdirSync(wikiDir).filter((f) => f.endsWith(".md"))
-  const slugs = new Set(files.map((f) => f.replace(/\.md$/, "").toLowerCase()))
-  const brokenLinks: string[] = []
-  let pagesWithDiagrams = 0
-
-  for (const file of files) {
-    const text = readFileSync(join(wikiDir, file), "utf8")
-    if (text.includes("```mermaid") || text.includes("```text") || text.includes("<svg")) {
-      pagesWithDiagrams += 1
-    }
-    const stripped = text.replace(/```[\s\S]*?```/g, "").replace(/`[^`\n]+`/g, "")
-    const matches = stripped.matchAll(/\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|[^\]]+)?\]\]/g)
-    for (const match of matches) {
-      const target = (match[1] ?? "").trim().toLowerCase()
-      if (target && !slugs.has(target)) {
-        brokenLinks.push(`${file} -> [[${target}]]`)
-      }
-    }
-  }
-
-  return { pageCount: files.length, brokenLinks, pagesWithDiagrams }
 }
 
 function inspectMythicalHistory(repoRoot: string): {
@@ -283,31 +239,33 @@ export function runBackpressureAudit(options: AuditRunOptions): BackpressureAudi
   const tsconfigInfo = measure(() => inspectTsconfig(root))
   const typecheckMeasured = typeof options.typecheckPassed === "boolean"
   const typecheckOk = options.typecheckPassed === true
+  const strict = tsconfigInfo.value.strict
+  const strictStatus = !typecheckMeasured ? "warn" : !typecheckOk || strict === false ? "fail" : strict ? "pass" : "warn"
   audits.push({
     id: "ts-strict-typecheck",
     category: "correctness",
     title: "Strict TypeScript Typecheck",
     description: "Every core module, worker route, and factory UI file compiles with strict mode enabled.",
-    status: !typecheckMeasured ? "warn" : typecheckOk ? "pass" : "fail",
-    score: !typecheckMeasured ? 50 : typecheckOk ? 100 : 0,
+    status: strictStatus,
+    score: strictStatus === "pass" ? 100 : strictStatus === "warn" ? 50 : 0,
     weight: 3,
     displayValue: !typecheckMeasured
       ? "Not measured"
       : typecheckOk
-        ? "0 errors"
+        ? strict ? "0 errors" : strict === false ? "Strict mode disabled" : "Strict mode unknown"
         : "Type errors detected",
     durationMs: typecheckMeasured
       ? Math.max(0, Math.round(options.typecheckDurationMs ?? 0))
       : tsconfigInfo.durationMs,
     evidence: [
       tsconfigInfo.value.exists
-        ? `tsconfig.json strict: ${tsconfigInfo.value.strict}, noUncheckedIndexedAccess: ${tsconfigInfo.value.noUncheckedIndexedAccess}`
+        ? `tsconfig.json strict: ${strict ?? "unknown"}, noUncheckedIndexedAccess: ${tsconfigInfo.value.noUncheckedIndexedAccess ?? "unknown"}`
         : "No tsconfig.json found in checkout root",
       !typecheckMeasured
         ? "Typecheck was not executed in this audit invocation; run `bun run typecheck` and supply explicit measured status to clear this check"
         : `${options.callerReportedChecks ? "Caller-reported" : "Measured"} typecheck status: ${typecheckOk ? "passed" : "failed"}`
     ],
-    remediation: typecheckMeasured && typecheckOk ? undefined : "Run `bun run typecheck` and pass the observed result."
+    remediation: strictStatus === "pass" ? undefined : "Confirm strict mode. Run `bun run typecheck` and pass the observed result."
   })
 
   const hasTestResults = options.testResults !== undefined
@@ -428,15 +386,15 @@ export function runBackpressureAudit(options: AuditRunOptions): BackpressureAudi
     id: "granular-incremental-targets",
     category: "cache-speed",
     title: "Granular Affected-Only Build Targets",
-    description: "PACKAGE.ts stratifies fast-check, medium-check, and full-check targets for zero wasted reruns.",
-    status: hasPackageTargets ? "pass" : "fail",
-    score: hasPackageTargets ? 100 : 20,
+    description: "Detect a build graph and flag it for target and input verification.",
+    status: hasPackageTargets ? "warn" : "fail",
+    score: hasPackageTargets ? 50 : 20,
     weight: 3,
-    displayValue: hasPackageTargets ? "3-tier graph" : "No PACKAGE.ts",
+    displayValue: hasPackageTargets ? "Graph unverified" : "No PACKAGE.ts",
     durationMs: packageTargetCheck.durationMs,
     evidence: [
       hasPackageTargets
-        ? "PACKAGE.ts declares fast-check, medium-check, full-check, audit, and docs targets"
+        ? "PACKAGE.ts detected. Target coverage and enforcement have not been verified."
         : "Missing root PACKAGE.ts"
     ]
   })
@@ -629,12 +587,12 @@ export function runBackpressureAudit(options: AuditRunOptions): BackpressureAudi
     category: "wiki-docs",
     title: "Visual-First Architecture Diagrams",
     description: "Every wiki page leads with a diagram before prose.",
-    status: diagramsRatio >= 0.9 ? "pass" : diagramsRatio > 0 ? "warn" : "fail",
+    status: diagramsRatio === 1 ? "pass" : diagramsRatio > 0 ? "warn" : "fail",
     score: Math.round(diagramsRatio * 100),
     weight: 2,
     displayValue: `${wikiStats.pagesWithDiagrams}/${wikiStats.pageCount} pages`,
     durationMs: 0,
-    evidence: [`${wikiStats.pagesWithDiagrams} of ${wikiStats.pageCount} wiki pages embed diagrams`]
+    evidence: [`${wikiStats.pagesWithDiagrams} of ${wikiStats.pageCount} wiki pages lead with diagrams`]
   })
 
   const historyMeasured = measure(() => inspectMythicalHistory(root))
@@ -803,8 +761,7 @@ export function runBackpressureAudit(options: AuditRunOptions): BackpressureAudi
     !options.callerReportedChecks &&
     overallScore >= releaseThreshold &&
     failed === 0 &&
-    typecheckMeasured &&
-    typecheckOk &&
+    strictStatus === "pass" &&
     testsMeasured &&
     testsOk
   const gate = evaluateGate(options.execution, "lighthouse-backpressure", checksPassed)

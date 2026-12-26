@@ -154,3 +154,29 @@ describe("WorkflowInventory", () => {
     expect(inv.workflows[0]?.jobs[0]?.usesControlSecret).toBe(false)
   })
 })
+
+it("counts only steps under each job despite quoted keys, comments and other lists", () => {
+  const dir = makeTempRepo()
+  const workflows = join(dir, ".github/workflows")
+  mkdirSync(workflows, { recursive: true })
+  writeFileSync(join(workflows, "example.yaml"), `"on": [push, pull_request]
+jobs: # workflow
+  build: # compile
+    runs-on:
+      - linux
+      - x64
+    steps:
+      - run: compile
+  'test': # verify
+    needs:
+      - build
+    "steps": # steps
+      - run: verify
+`)
+  const inventory = inventoryGithubWorkflows(dir)
+  expect(inventory).toMatchObject({ totalJobs: 2, totalSteps: 2 })
+  expect(inventory.workflows[0]).toMatchObject({
+    triggers: ["push", "pull_request"],
+    jobs: [{ id: "build", stepsCount: 1 }, { id: "test", stepsCount: 1 }]
+  })
+})

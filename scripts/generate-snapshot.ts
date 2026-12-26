@@ -11,7 +11,7 @@ import {
   MythicalHistorySequencer,
   type MythicalHistorySnapshot
 } from "../src/history/MythicalHistory.ts"
-import { MCP_TOOLS } from "../src/mcp/McpServer.ts"
+import { WORKER_TOOLS } from "../src/mcp/McpServer.ts"
 import { SharedObjectStore } from "../src/store/ObjectStore.ts"
 import {
   PERSON_ONLY_ACTIONS,
@@ -132,7 +132,7 @@ const snapshot: FactorySnapshot = {
   wiki,
   history: historySeq.snapshot(),
   historyManifest: historySeq.exportManifest(),
-  mcpTools: MCP_TOOLS,
+  mcpTools: WORKER_TOOLS,
   skills,
   personOnlyActions: PERSON_ONLY_ACTIONS,
   rootInputTracing: ROOT_INPUT_TRACING_TABLE

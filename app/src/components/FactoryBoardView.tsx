@@ -1,14 +1,16 @@
-import React, { useEffect, useState } from "react"
+import React, { useEffect, useRef, useState } from "react"
+import { mergeRecords, writeLive } from "./LiveFactory.ts"
 import type { FactorySnapshot, UiFactorySnapshot } from "../data/FactorySnapshot.ts"
 import type { RoleView } from "./HomeView.tsx"
 
 interface FactoryBoardViewProps {
   readonly snapshot: UiFactorySnapshot
+  readonly preview?: boolean
   readonly role: RoleView
   readonly onTodosCountChange?: (count: number) => void
 }
 
-export function FactoryBoardView({ snapshot, role, onTodosCountChange }: FactoryBoardViewProps) {
+export function FactoryBoardView({ snapshot, role, onTodosCountChange, preview = false }: FactoryBoardViewProps) {
   const [todos, setTodos] = useState(() => [...snapshot.todos])
   const [issues, setIssues] = useState(() => [...snapshot.issues])
   const [changesets, setChangesets] = useState(() => [...snapshot.changesets])
@@ -27,53 +29,21 @@ export function FactoryBoardView({ snapshot, role, onTodosCountChange }: Factory
   const [actionBanner, setActionBanner] = useState<string | null>(null)
   const [artifactFilter, setArtifactFilter] = useState<"all" | "trusted" | "untrusted">("all")
 
-  const callLiveMcpWrite = async <T,>(
-    scope: string,
-    toolName: string,
-    args: Record<string, unknown>
-  ): Promise<T | null> => {
-    const actor = role === "maintainer" ? "roninjin10" : role === "contributor" ? "alice-dev" : "guest"
-    try {
-      const mintRes = await fetch("/smithersai/smithers-ci/mcp/mint", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          subject: `agent:${actor}`,
-          trustTier: "untrusted:community",
-          scopes: ["mcp:read", scope]
-        })
-      })
-      if (!mintRes.ok || !(mintRes.headers.get("content-type") ?? "").includes("application/json")) return null
-      const minted = (await mintRes.json()) as { token: string }
-      const exchRes = await fetch("/smithersai/smithers-ci/mcp/exchange", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ token: minted.token })
-      })
-      if (!exchRes.ok) return null
-      const lease = (await exchRes.json()) as { leaseToken: string }
-      const rpcRes = await fetch("/smithersai/smithers-ci/mcp", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          authorization: `Bearer ${lease.leaseToken}`
-        },
-        body: JSON.stringify({
-          jsonrpc: "2.0",
-          id: Date.now(),
-          method: "tools/call",
-          params: { name: toolName, arguments: args }
-        })
-      })
-      if (!rpcRes.ok) return null
-      const rpc = (await rpcRes.json()) as { result?: { structuredContent?: T } }
-      return rpc.result?.structuredContent ?? null
-    } catch {
-      return null
-    }
-  }
+  const actor = role === "maintainer" ? "roninjin10" : role === "contributor" ? "alice-dev" : "guest"
+  const edits = useRef({ todo: 0, issue: 0, cs: 0 })
+  const confirmed = useRef({
+    todos: [] as typeof todos,
+    issues: [] as typeof issues,
+    changesets: [] as typeof changesets
+  })
+  const unconfirmed = "Write unconfirmed. Your draft is still here. Check the board before retrying."
 
   useEffect(() => {
+    if (liveSynced || preview) onTodosCountChange?.(todos.length)
+  }, [liveSynced, preview, todos.length, onTodosCountChange])
+
+  useEffect(() => {
+    if (preview) return
     let cancelled = false
     const hydrate = async () => {
       try {
@@ -87,13 +57,11 @@ export function FactoryBoardView({ snapshot, role, onTodosCountChange }: Factory
           pulls?: FactorySnapshot["pulls"]
           artifacts?: FactorySnapshot["artifacts"]
         }
-        if (cancelled) return
-        if (Array.isArray(data.todos)) {
-          setTodos([...data.todos])
-          onTodosCountChange?.(data.todos.length)
-        }
-        if (Array.isArray(data.issues)) setIssues([...data.issues])
-        if (Array.isArray(data.changesets)) setChangesets([...data.changesets])
+        if (cancelled || !Array.isArray(data.todos) || !Array.isArray(data.issues) || !Array.isArray(data.changesets)) return
+        setTodos(mergeRecords(confirmed.current.todos, data.todos, (t) => t.id))
+        setIssues(mergeRecords(confirmed.current.issues, data.issues, (i) => i.number))
+        setChangesets(mergeRecords(confirmed.current.changesets, data.changesets, (cs) => cs.id)
+          .sort((a, b) => a.stackPosition - b.stackPosition))
         if (Array.isArray(data.pulls)) setPulls([...data.pulls])
         if (Array.isArray(data.artifacts)) setArtifacts([...data.artifacts])
         setLiveSynced(true)
@@ -105,106 +73,38 @@ export function FactoryBoardView({ snapshot, role, onTodosCountChange }: Factory
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [preview])
 
   const handleDraftTodo = async (e: React.FormEvent) => {
     e.preventDefault()
     const title = newTodoTitle.trim()
     if (title.length < 3) return
     const body = newTodoBody.trim() || "Drafted via Smithers Cloud MCP todo_draft."
-    const actor = role === "maintainer" ? "roninjin10" : role === "contributor" ? "alice-dev" : "guest"
+    const version = edits.current.todo
     setDraftBusy(true)
-
-    try {
-      const mintRes = await fetch("/smithersai/smithers-ci/mcp/mint", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          subject: `agent:${actor}`,
-          trustTier: "untrusted:community",
-          scopes: ["mcp:read", "todo:draft"]
-        })
-      })
-      const ct = mintRes.headers.get("content-type") ?? ""
-      if (mintRes.ok && ct.includes("application/json")) {
-        const minted = (await mintRes.json()) as { token: string }
-        const exchRes = await fetch("/smithersai/smithers-ci/mcp/exchange", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ token: minted.token })
-        })
-        if (exchRes.ok) {
-          const lease = (await exchRes.json()) as { leaseToken: string }
-          const rpcRes = await fetch("/smithersai/smithers-ci/mcp", {
-            method: "POST",
-            headers: {
-              "content-type": "application/json",
-              authorization: `Bearer ${lease.leaseToken}`
-            },
-            body: JSON.stringify({
-              jsonrpc: "2.0",
-              id: Date.now(),
-              method: "tools/call",
-              params: {
-                name: "todo_draft",
-                arguments: { title, body, priority: "P1" }
-              }
-            })
-          })
-          if (rpcRes.ok) {
-            const rpc = (await rpcRes.json()) as {
-              result?: { structuredContent?: { todo?: FactorySnapshot["todos"][number] } }
-            }
-            const created = rpc.result?.structuredContent?.todo
-            if (created) {
-              setTodos((prev) => {
-                const next = [created, ...prev.filter((t) => t.id !== created.id)]
-                onTodosCountChange?.(next.length)
-                return next
-              })
-              setLiveSynced(true)
-              setNewTodoTitle("")
-              setNewTodoBody("")
-              setActionBanner(
-                `Persisted ${created.id} to live Cloudflare Durable Object SQLite via single-use smo_ auth and MCP todo_draft. Committing remains person-only.`
-              )
-              setDraftBusy(false)
-              return
-            }
-          }
-        }
-      }
-    } catch {
-      // Fallback to local state in offline Vite dev
-    }
-
-    setTodos((prev) => [
-      {
-        id: `todo-${prev.length + 1}`,
-        title,
-        body,
-        status: "draft",
-        priority: "P1",
-        author: `${actor} (agent)`,
-        visibility: "public",
-        linkedIssue: null,
-        createdAt: new Date().toISOString()
-      },
-      ...prev
-    ])
-    setNewTodoTitle("")
-    setNewTodoBody("")
-    setActionBanner("Drafted TODO on public stack via todo_draft. Committing a TODO remains person-only.")
+    const created = preview ? {
+      id: `preview-todo-${todos.length + 1}`, title, body, status: "draft" as const, priority: "P1" as const,
+      author: actor, visibility: "public" as const, linkedIssue: null, createdAt: new Date().toISOString()
+    } : await writeLive<FactorySnapshot["todos"][number]>(actor, "todo:draft", "todo_draft", { title, body, priority: "P1" })
     setDraftBusy(false)
+    if (!created) return setActionBanner(unconfirmed)
+    confirmed.current.todos.unshift(created)
+    setTodos((prev) => mergeRecords([created], prev, (item) => item.id))
+    if (!preview) setLiveSynced(true)
+    if (edits.current.todo === version) {
+      setNewTodoTitle("")
+      setNewTodoBody("")
+    }
+    setActionBanner(preview ? "Local preview only. TODO was not saved." : `Saved draft ${created.id}.`)
   }
 
   const handleCommitTodo = (id: string) => {
-    if (role !== "maintainer") {
+    if (!preview || role !== "maintainer") {
       setActionBanner(`Refused (403 maintainer_required): Only a repository maintainer acting in person can commit ${id}.`)
       return
     }
     setTodos((prev) => prev.map((t) => (t.id === id ? { ...t, status: "committed" } : t)))
-    setActionBanner(`Committed ${id} in person as roninjin10.`)
+    setActionBanner(`Local preview only. Simulated committing ${id}.`)
   }
 
   const handleCreateIssue = async (e: React.FormEvent) => {
@@ -212,38 +112,23 @@ export function FactoryBoardView({ snapshot, role, onTodosCountChange }: Factory
     const title = newIssueTitle.trim()
     if (title.length < 3) return
     const body = newIssueBody.trim() || "Opened via live Smithers Cloud MCP issue_create."
-    const actor = role === "maintainer" ? "roninjin10" : role === "contributor" ? "alice-dev" : "guest"
+    const version = edits.current.issue
     setIssueBusy(true)
-    const live = await callLiveMcpWrite<{ issue?: FactorySnapshot["issues"][number] }>(
-      "issue:create",
-      "issue_create",
-      { title, body, labels: ["community"] }
-    )
-    if (live?.issue) {
-      setIssues((prev) => [live.issue!, ...prev.filter((i) => i.number !== live.issue!.number)])
-      setLiveSynced(true)
-      setActionBanner(`Opened public issue #${live.issue.number} in live Cloudflare SQLite DO via single-use MCP auth.`)
-    } else {
-      const nextNum = Math.max(0, ...issues.map((i) => i.number)) + 1
-      setIssues((prev) => [
-        {
-          number: nextNum,
-          title,
-          body,
-          state: "open",
-          triage: "untriaged",
-          author: `${actor} (agent)`,
-          labels: ["community"],
-          comments: [],
-          createdAt: new Date().toISOString()
-        },
-        ...prev
-      ])
-      setActionBanner(`Opened public issue #${nextNum} via MCP issue_create.`)
-    }
-    setNewIssueTitle("")
-    setNewIssueBody("")
+    const created = preview ? {
+      number: Math.max(0, ...issues.map((issue) => issue.number)) + 1,
+      title, body, author: actor, state: "open" as const, triage: "untriaged" as const,
+      labels: ["community"], comments: [], createdAt: new Date().toISOString()
+    } : await writeLive<FactorySnapshot["issues"][number]>(actor, "issue:create", "issue_create", { title, body, labels: ["community"] })
     setIssueBusy(false)
+    if (!created) return setActionBanner(unconfirmed)
+    confirmed.current.issues.unshift(created)
+    setIssues((prev) => mergeRecords([created], prev, (item) => item.number))
+    if (!preview) setLiveSynced(true)
+    if (edits.current.issue === version) {
+      setNewIssueTitle("")
+      setNewIssueBody("")
+    }
+    setActionBanner(preview ? "Local preview only. Issue was not saved." : `Opened public issue #${created.number}.`)
   }
 
   const handleProposeChangeset = async (e: React.FormEvent) => {
@@ -253,48 +138,25 @@ export function FactoryBoardView({ snapshot, role, onTodosCountChange }: Factory
     const pos = changesets.reduce((max, c) => Math.max(max, c.stackPosition), 0) + 1
     const branch = newCsBranch.trim() || `community/stack-${pos}`
     if (title.length < 3) return
-    const actor = role === "maintainer" ? "roninjin10" : role === "contributor" ? "alice-dev" : "guest"
+    const version = edits.current.cs
     setCsBusy(true)
-    const live = await callLiveMcpWrite<{ changeset?: FactorySnapshot["changesets"][number] }>(
-      "changeset:propose",
-      "changeset_propose",
-      {
-        title,
-        branch,
-        diffSummary: "Proposed over live Cloud MCP (untrusted preview awaiting controlled sandbox certification)"
-      }
-    )
-    if (live?.changeset) {
-      setChangesets((prev) => [...prev.filter((c) => c.id !== live.changeset!.id), live.changeset!])
-      setLiveSynced(true)
-      setActionBanner(
-        `Stacked ${live.changeset.id} onto Cloudflare SQLite DO as untrusted:community preview (gate stays PREVIEW ONLY until a trusted sandbox certifies).`
-      )
-    } else {
-      setChangesets((prev) => [
-        ...prev,
-        {
-          id: `cs-${String(pos).padStart(2, "0")}`,
-          stackPosition: pos,
-          parentId: prev[prev.length - 1]?.id ?? null,
-          branch,
-          title,
-          commitSha: snapshot.commitSha,
-          author: `${actor} (agent)`,
-          trustTier: "untrusted:community",
-          auditScore: 0,
-          gateSatisfied: false,
-          gateReceipt: null,
-          state: "draft",
-          diffSummary: "Community preview proposal awaiting trusted sandbox rerun",
-          updatedAt: new Date().toISOString()
-        }
-      ])
-      setActionBanner(`Proposed changeset cs-${String(pos).padStart(2, "0")} as untrusted preview.`)
-    }
-    setNewCsTitle("")
-    setNewCsBranch("")
+    const diffSummary = "Community proposal awaiting a trusted sandbox run"
+    const created = preview ? {
+      id: `preview-cs-${pos}`, stackPosition: pos, parentId: changesets.at(-1)?.id ?? null,
+      branch, title, commitSha: snapshot.commitSha, author: actor, trustTier: "untrusted:community" as const,
+      auditScore: 0, gateSatisfied: false, gateReceipt: null, state: "draft" as const, diffSummary,
+      updatedAt: new Date().toISOString()
+    } : await writeLive<FactorySnapshot["changesets"][number]>(actor, "changeset:propose", "changeset_propose", { title, branch, diffSummary })
     setCsBusy(false)
+    if (!created) return setActionBanner(unconfirmed)
+    confirmed.current.changesets.push(created)
+    setChangesets((prev) => mergeRecords([created], prev, (item) => item.id).sort((a, b) => a.stackPosition - b.stackPosition))
+    if (!preview) setLiveSynced(true)
+    if (edits.current.cs === version) {
+      setNewCsTitle("")
+      setNewCsBranch("")
+    }
+    setActionBanner(preview ? "Local preview only. Changeset was not saved." : `Proposed changeset ${created.id}.`)
   }
 
   const visibleArtifacts = artifacts.filter((a) => {
@@ -327,13 +189,13 @@ export function FactoryBoardView({ snapshot, role, onTodosCountChange }: Factory
           </div>
           <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
             <span className={`pill ${liveSynced ? "pill-pass" : "pill-info"}`}>
-              {liveSynced ? "Live SQLite DO" : "Snapshot"}
+              {preview ? "Local preview only" : liveSynced ? "Live SQLite DO" : "Snapshot"}
             </span>
             <span className="pill pill-pass">{todos.length} public items</span>
           </div>
         </div>
 
-        <form onSubmit={(e) => void handleDraftTodo(e)} className="grid-3" style={{ marginBottom: "1rem", alignItems: "end" }}>
+        <form onSubmit={handleDraftTodo} className="grid-3" style={{ marginBottom: "1rem", alignItems: "end" }}>
           <div>
             <label style={{ fontSize: "0.78rem", color: "var(--muted)", display: "block", marginBottom: "0.25rem" }}>
               Draft TODO title (MCP `todo_draft`)
@@ -341,7 +203,7 @@ export function FactoryBoardView({ snapshot, role, onTodosCountChange }: Factory
             <input
               className="input"
               value={newTodoTitle}
-              onChange={(e) => setNewTodoTitle(e.target.value)}
+              onChange={(e) => { edits.current.todo++; setNewTodoTitle(e.target.value) }}
               placeholder="Example: Add Cargo workspace shard hints"
             />
           </div>
@@ -352,12 +214,12 @@ export function FactoryBoardView({ snapshot, role, onTodosCountChange }: Factory
             <input
               className="input"
               value={newTodoBody}
-              onChange={(e) => setNewTodoBody(e.target.value)}
+              onChange={(e) => { edits.current.todo++; setNewTodoBody(e.target.value) }}
               placeholder="Acceptance criteria and backpressure gate"
             />
           </div>
           <button className="btn btn-primary" type="submit" disabled={draftBusy}>
-            {draftBusy ? "Drafting via MCP..." : "Draft TODO via MCP"}
+            {draftBusy ? "Drafting via MCP..." : preview ? "Preview TODO" : "Draft TODO via MCP"}
           </button>
         </form>
 
@@ -403,12 +265,12 @@ export function FactoryBoardView({ snapshot, role, onTodosCountChange }: Factory
                     <code>{todo.author}</code>
                   </td>
                   <td className="num">
-                    {todo.status === "draft" ? (
+                    {preview && todo.status === "draft" ? (
                       <button className="btn btn-sm" onClick={() => handleCommitTodo(todo.id)}>
                         Commit (person-only)
                       </button>
                     ) : (
-                      <span style={{ color: "var(--muted)", fontSize: "0.78rem" }}>Active</span>
+                      <span style={{ color: "var(--muted)", fontSize: "0.78rem" }}>{todo.status === "draft" ? "Person-only" : "Active"}</span>
                     )}
                   </td>
                 </tr>
@@ -430,7 +292,7 @@ export function FactoryBoardView({ snapshot, role, onTodosCountChange }: Factory
           <span className="pill">{changesets.length} changesets · {pulls.length} PRs</span>
         </div>
 
-        <form onSubmit={(e) => void handleProposeChangeset(e)} className="grid-3" style={{ marginBottom: "1rem", alignItems: "end" }}>
+        <form onSubmit={handleProposeChangeset} className="grid-3" style={{ marginBottom: "1rem", alignItems: "end" }}>
           <div>
             <label style={{ fontSize: "0.78rem", color: "var(--muted)", display: "block", marginBottom: "0.25rem" }}>
               Propose changeset title (MCP `changeset_propose`)
@@ -438,7 +300,7 @@ export function FactoryBoardView({ snapshot, role, onTodosCountChange }: Factory
             <input
               className="input"
               value={newCsTitle}
-              onChange={(e) => setNewCsTitle(e.target.value)}
+              onChange={(e) => { edits.current.cs++; setNewCsTitle(e.target.value) }}
               placeholder="Example: feat(replay): add Go module closure strategy"
             />
           </div>
@@ -449,12 +311,12 @@ export function FactoryBoardView({ snapshot, role, onTodosCountChange }: Factory
             <input
               className="input"
               value={newCsBranch}
-              onChange={(e) => setNewCsBranch(e.target.value)}
+              onChange={(e) => { edits.current.cs++; setNewCsBranch(e.target.value) }}
               placeholder="community/go-closure"
             />
           </div>
           <button className="btn btn-primary" type="submit" disabled={csBusy}>
-            {csBusy ? "Stacking..." : "Propose Changeset via MCP"}
+            {csBusy ? "Stacking..." : preview ? "Preview changeset" : "Propose Changeset via MCP"}
           </button>
         </form>
 
@@ -574,7 +436,7 @@ export function FactoryBoardView({ snapshot, role, onTodosCountChange }: Factory
           <span className="pill pill-info">{issues.length} issues</span>
         </div>
 
-        <form onSubmit={(e) => void handleCreateIssue(e)} className="grid-3" style={{ marginBottom: "1rem", alignItems: "end" }}>
+        <form onSubmit={handleCreateIssue} className="grid-3" style={{ marginBottom: "1rem", alignItems: "end" }}>
           <div>
             <label style={{ fontSize: "0.78rem", color: "var(--muted)", display: "block", marginBottom: "0.25rem" }}>
               Open public issue (MCP `issue_create`)
@@ -582,7 +444,7 @@ export function FactoryBoardView({ snapshot, role, onTodosCountChange }: Factory
             <input
               className="input"
               value={newIssueTitle}
-              onChange={(e) => setNewIssueTitle(e.target.value)}
+              onChange={(e) => { edits.current.issue++; setNewIssueTitle(e.target.value) }}
               placeholder="Example: Add Nix flake target discovery"
             />
           </div>
@@ -593,12 +455,12 @@ export function FactoryBoardView({ snapshot, role, onTodosCountChange }: Factory
             <input
               className="input"
               value={newIssueBody}
-              onChange={(e) => setNewIssueBody(e.target.value)}
+              onChange={(e) => { edits.current.issue++; setNewIssueBody(e.target.value) }}
               placeholder="Repro steps or proposal summary"
             />
           </div>
           <button className="btn btn-primary" type="submit" disabled={issueBusy}>
-            {issueBusy ? "Opening..." : "Open Issue via MCP"}
+            {issueBusy ? "Opening..." : preview ? "Preview issue" : "Open Issue via MCP"}
           </button>
         </form>
         <div className="table-wrap">

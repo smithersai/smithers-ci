@@ -67,6 +67,45 @@ describe("CLI in a project without Smithers CI files", () => {
     }
   })
 
+  it.each(["--dry-run=true", "--check=true", "--chek", "--print --check", "--force --check", "--agents codex --agents all"])(
+    "rejects invalid init flags without touching files: %s", async (flags) => {
+      const argv = ["init", ...flags.split(" ")]
+      expect(await runCli(argv, project)).toBe(2)
+      expect(readdirSync(project)).toEqual([])
+      expect(await runCli(["init"], project)).toBe(0)
+      const file = join(project, ".smithers/flows/ci-verify/flow.mdx")
+      writeFileSync(file, "hand edited")
+      expect(await runCli(argv, project)).toBe(2)
+      expect(readFileSync(file, "utf8")).toBe("hand edited")
+    }
+  )
+
+  it.each(["codex", "claude", "codex,claude", "all"])("generates runnable verification for %s and preserves evidence", async (agents) => {
+    const argv = ["init", "--agents", agents, "--target-speedup", "20"]
+    expect(await runCli([...argv, "--print"], project)).toBe(0)
+    const brief = stdout.join("\n")
+    expect(await runCli(argv, project)).toBe(0)
+    const flow = (id: string) => readFileSync(join(project, ".smithers/flows", id, "flow.mdx"), "utf8")
+    for (const id of ["ci-accelerate", "ci-review-gates"]) {
+      const refs = [...flow(id).matchAll(/`(\.\w+\/skills\/[^`]+)`/g)]
+      expect(refs.length).toBe(agents === "all" ? 3 : agents.split(",").length)
+      for (const [, file] of refs) {
+        expect(existsSync(join(project, file!))).toBe(true)
+        expect(brief).toContain(file!)
+      }
+      expect(flow(id)).toContain("20x")
+    }
+    const command = flow("ci-verify").match(/`smithers-ci (init [^`]*--check)`/)![1]!
+    expect(brief).toContain(command)
+    expect(await runCli(command.split(" "), project)).toBe(0)
+    expect(flow("ci-review-gates")).toContain(".smithers/ci-review-evidence.md")
+    const evidence = join(project, ".smithers/ci-review-evidence.md")
+    writeFileSync(evidence, "Measured 10 ms")
+    expect(await runCli(argv, project)).toBe(0)
+    expect(readFileSync(evidence, "utf8")).toBe("Measured 10 ms")
+    expect(await runCli(command.split(" "), project)).toBe(0)
+  })
+
   it("keeps a hand-written file when init --force is asked for help", async () => {
     await expect(runCli(["init"], project)).resolves.toBe(0)
     const flow = join(project, ".smithers", "flows", "ci-verify", "flow.mdx")

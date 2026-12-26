@@ -14,7 +14,17 @@ const offline = process.argv.includes("--offline") ? ["--offline"] : []
 const node = (args) => execFileSync(process.execPath, args, { cwd: consumer, encoding: "utf8" })
 
 try {
-  execFileSync("npm", ["pack", "--pack-destination", work], { stdio: "inherit" })
+  const pack = () => {
+    const json = execFileSync("npm", ["pack", "--json", "--pack-destination", work], { encoding: "utf8" })
+    return JSON.parse(json)[0].files.map((file) => file.path).sort()
+  }
+  const first = pack()
+  assert(!first.some((path) => path.startsWith("dist/ui/")), "UI belongs to the Worker deployment")
+  // Simulate an emitted module whose source was removed after a prior build.
+  const stale = mkdtempSync(resolve("dist/src/removed-source-"))
+  writeFileSync(join(stale, "deleted.js"), "export {}")
+  writeFileSync(join(stale, "deleted.d.ts"), "export {}")
+  assert.deepEqual(pack(), first, "the tarball must be independent of previous compiler output")
   const filename = manifest.name + "-" + manifest.version + ".tgz"
   const tarball = join(work, filename)
   mkdirSync(consumer)

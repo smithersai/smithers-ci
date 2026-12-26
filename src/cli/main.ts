@@ -23,11 +23,12 @@ import {
   formatInitAgentBrief,
   formatInitReport,
   initializeRepository,
+  initCommand,
   parseInitAgentsFlag
 } from "../init/InitEngine.ts"
 import { SmithersCloudMcpServer, type JsonRpcRequest } from "../mcp/McpServer.ts"
 import { SharedObjectStore } from "../store/ObjectStore.ts"
-import { VALID_TRUST_TIERS, type TrustTier } from "../trust/ExecutionTrust.ts"
+import { sanitizeActor, VALID_TRUST_TIERS, type TrustTier } from "../trust/ExecutionTrust.ts"
 import {
   type ExternalTrustReceiptAdapter,
   resolveCliExecutionTrust
@@ -83,13 +84,13 @@ function parseNonNegativeInt(raw: string, flagName: string): number | null {
   return value
 }
 
-function loadHistory(repoRoot: string): MythicalHistorySequencer {
+function loadHistory(repoRoot: string, repository = "smithersai/smithers-ci"): MythicalHistorySequencer {
   const seedPath = join(repoRoot, "history", "mythical-history.json")
   if (existsSync(seedPath)) {
     const parsed = JSON.parse(readFileSync(seedPath, "utf8")) as MythicalHistorySnapshot
     return new MythicalHistorySequencer(parsed)
   }
-  return new MythicalHistorySequencer()
+  return new MythicalHistorySequencer({ schemaVersion: "1.0.0", repository, seq: 0, epics: [], commits: [] })
 }
 
 export async function runCli(
@@ -118,13 +119,14 @@ export async function runCli(
         "  smithers-ci replay [--trust untrusted:community] [--trust-receipt <file>] [--json]",
         "                                                     Simulate cache reuse without executing builds or tests",
         "  smithers-ci inventory [--json]                     Inventory GitHub workflows and audit PR secret isolation",
-        "  smithers-ci auth mint [--subject <id>] [--tier <tier>] [--scopes <csv>] [--ttl <seconds>] [--out <file>]",
+        "  smithers-ci auth mint --demo [--subject <id>] [--tier <tier>] [--scopes <csv>] [--ttl <seconds>] [--out <file>]",
         "  smithers-ci wiki check                             Verify Obsidian wiki links and diagrams",
         "  smithers-ci home check                             Validate .smithers/home.json against Home.read bounds",
         "  smithers-ci history verify                         Verify Mythical History linear stack and export manifest",
-        "  smithers-ci mcp [--stdio]                          Run local stdio MCP server (all 21 tools over stdin/stdout JSON-RPC 2.0)",
+        "  smithers-ci mcp [--stdio]                          Run local stdio MCP server (15 public read tools over JSON-RPC 2.0)",
         "  smithers-ci mcp serve [--port <port>] [--mint-bootstrap] [--subject <id>]",
         "                                                     Run local Streamable HTTP Cloud MCP server",
+        "  smithers-ci store prune-audits                     Delete my older untrusted audit reports, keeping this revision",
         "  smithers-ci store stats                            Inspect shared object store statistics",
         "  smithers-ci <command> --help                       Print this help without running the command"
       ].join("\n")
@@ -133,6 +135,23 @@ export async function runCli(
   }
 
   if (cmd === "init") {
+    const seen = new Set<string>()
+    for (let i = 1; i < argv.length; i++) {
+      const arg = argv[i]!
+      const key = arg.split("=")[0]!
+      const valued = key === "--agents" || key === "--target-speedup"
+      if (seen.has(key) || (!valued && !["--json", "--print", "--check", "--dry-run", "--force"].includes(arg))) {
+        console.error(`Unknown or duplicate init option: ${arg}`)
+        return 2
+      }
+      seen.add(key)
+      if (valued && arg === key && !argv[i + 1]?.startsWith("--")) i++
+    }
+    if (["--check", "--print", "--dry-run"].filter((flag) => seen.has(flag)).length > 1 ||
+        (seen.has("--force") && (seen.has("--check") || seen.has("--print")))) {
+      console.error("Conflicting init options. Choose one of --check, --print or --dry-run. Use --force only for writes or dry runs.")
+      return 2
+    }
     const agentsFlag = readFlag(argv, "--agents")
     if (agentsFlag.state === "missing_value") {
       console.error("Missing value for --agents (expected agents, claude, codex, comma-separated, or all)")
@@ -195,7 +214,7 @@ export async function runCli(
       if (result.conflicts.length > 0) {
         console.error(`Refused to overwrite unmanaged file(s): ${result.conflicts.join(", ")}`)
       } else if (checkOnly && !result.ok) {
-        console.error(`Smithers CI init files out of date (${result.outOfDate.join(", ")}); run \`smithers-ci init\``)
+        console.error(`Smithers CI init files out of date (${result.outOfDate.join(", ")}); run \`${initCommand(result.plan)}\``)
       }
       return result.ok ? 0 : 1
     } catch (err) {
@@ -389,23 +408,23 @@ export async function runCli(
     const jsonBody = `${JSON.stringify(report, null, 2)}\n`
     const htmlBody = renderLighthouseHtml(report)
 
-    mkdirSync(outDir, { recursive: true })
+    const store = new SharedObjectStore({ rootDir: join(repoRoot, ".smithers", "object-store") })
     const jsonPath = join(outDir, "lighthouse-audit.json")
     const htmlPath = join(outDir, "lighthouse-audit.html")
-    writeFileSync(jsonPath, jsonBody, "utf8")
-    writeFileSync(htmlPath, htmlBody, "utf8")
-
-    const store = new SharedObjectStore({ rootDir: join(repoRoot, ".smithers", "object-store") })
-    const jsonArtifact = store.putArtifact("lighthouse-audit.json", jsonBody, {
-      contentType: "application/json",
-      visibility: "public",
-      execution: trust.execution
-    })
-    const htmlArtifact = store.putArtifact("lighthouse-audit.html", htmlBody, {
-      contentType: "text/html; charset=utf-8",
-      visibility: "public",
-      execution: trust.execution
-    })
+    let keys: string
+    try {
+      const artifacts = store.putArtifacts([
+        { name: "lighthouse-audit.json", data: jsonBody, contentType: "application/json" },
+        { name: "lighthouse-audit.html", data: htmlBody, contentType: "text/html; charset=utf-8" }
+      ], trust.execution)
+      keys = artifacts.map((item) => item.key).join(", ")
+      mkdirSync(outDir, { recursive: true })
+      writeFileSync(jsonPath, jsonBody, "utf8")
+      writeFileSync(htmlPath, htmlBody, "utf8")
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error))
+      return 1
+    }
 
     console.log(`Smithers CI Backpressure Audit (${report.policy.provenanceBadge})`)
     console.log(`Checkout: ${report.repository} @ ${report.commitSha} (${checkout.commitSource}, ${checkout.dirty === null ? "cleanliness unknown" : checkout.dirty ? "dirty" : "clean"})`)
@@ -423,7 +442,7 @@ export async function runCli(
       )
     }
     console.log(`Gate: ${report.gate.status} (${report.gate.satisfied ? "SATISFIED" : "NOT SATISFIED"})`)
-    console.log(`Artifacts stored: ${jsonArtifact.key}, ${htmlArtifact.key}`)
+    console.log(`Artifacts stored: ${keys}`)
     console.log(`HTML report: ${htmlPath}`)
 
     return report.summary.failed === 0 ? 0 : 1
@@ -483,9 +502,14 @@ export async function runCli(
     const outFile = outFlag.state === "present" ? outFlag.value : undefined
 
     try {
-      const store = new OneTimeTokenStore()
+      if (!argv.includes("--demo")) {
+        console.error("Standalone minting requires --demo. Use mcp serve --mint-bootstrap for a redeemable handoff.")
+        return 2
+      }
+      console.error("Demo only. This token cannot be redeemed by any server.")
+      const store = new OneTimeTokenStore({ baseUrl: "demo://non-redeemable" })
       const minted = store.mint({
-        repository: "smithersai/smithers-ci",
+        repository: resolveCheckoutIdentity(repoRoot, env).repository,
         subject,
         mintedBy: "roninjin10",
         trustTier: tier,
@@ -501,7 +525,7 @@ export async function runCli(
         return 0
       }
 
-      console.log(formatBootstrapEnvelope(minted))
+      console.log(`Non-redeemable demo issuance ${minted.id} for ${minted.repository}`)
       return 0
     } catch (err) {
       console.error(err instanceof Error ? err.message : String(err))
@@ -557,7 +581,13 @@ export async function runCli(
       console.error("Missing history/mythical-history.json")
       return 1
     }
-    const seq = loadHistory(repoRoot)
+    let seq: MythicalHistorySequencer
+    try {
+      seq = loadHistory(repoRoot)
+    } catch (error) {
+      console.error("HISTORY ERROR:", error instanceof Error ? error.message : String(error))
+      return 1
+    }
     const snap = seq.snapshot()
     const check = verifyMythicalHistory(snap)
     if (!check.valid) {
@@ -573,6 +603,19 @@ export async function runCli(
     console.log(
       `Mythical History verified: ${snap.epics.length} epics, ${snap.commits.length} commits, manifest ${manifest.manifestDigest.slice(0, 16)}`
     )
+    return 0
+  }
+
+  if (cmd === "store" && sub === "prune-audits") {
+    if (argv.length !== 2) return 2
+    const checkout = resolveCheckoutIdentity(repoRoot, env)
+    if (!checkout.commitVerified) {
+      console.error("Cannot prune audits without a verified checkout revision")
+      return 1
+    }
+    const store = new SharedObjectStore({ rootDir: join(repoRoot, ".smithers", "object-store") })
+    const count = store.pruneAudits(sanitizeActor(env.USER ?? env.LOGNAME ?? "local-user"), checkout.commitSha)
+    console.log(`Removed ${count} older audit artifacts`)
     return 0
   }
 
@@ -607,37 +650,61 @@ export async function runCli(
       }
       port = parsedPort
     }
-    const started = await startLocalMcpHttpServer({ repoRoot, port })
-    console.log(`Smithers CI Cloud MCP listening on ${started.baseUrl}/smithersai/smithers-ci/mcp`)
+    let started: Awaited<ReturnType<typeof startLocalMcpHttpServer>>
+    try {
+      started = await startLocalMcpHttpServer({ repoRoot, port })
+    } catch (error) {
+      console.error("MCP server startup failed:", error instanceof Error ? error.message : String(error))
+      return 1
+    }
+    console.log(`Smithers CI Cloud MCP listening on ${started.baseUrl}/${started.repository}/mcp`)
     if (argv.includes("--mint-bootstrap")) {
-      const minted = started.tokens.mint({
-        repository: "smithersai/smithers-ci",
-        subject: subjectFlag.state === "present" ? subjectFlag.value : "sandbox:cfbox-local-01",
-        mintedBy: "roninjin10",
-        trustTier: "trusted:sandbox",
-        scopes: [
-          "mcp:read",
-          "mcp:write",
-          "cache:read",
-          "cache:write",
-          "artifact:read",
-          "artifact:write:trusted",
-          "todo:draft",
-          "issue:create",
-          "issue:comment",
-          "pr:draft",
-          "changeset:propose",
-          "audit:run"
-        ],
-        sandboxId: "cfbox-local-01"
-      })
-      console.log(formatBootstrapEnvelope(minted))
+      try {
+        const minted = started.tokens.mint({
+          repository: started.repository,
+          subject: subjectFlag.state === "present" ? subjectFlag.value : "sandbox:cfbox-local-01",
+          mintedBy: "roninjin10",
+          trustTier: "trusted:sandbox",
+          scopes: [
+            "mcp:read",
+            "mcp:write",
+            "cache:read",
+            "cache:write",
+            "artifact:read",
+            "artifact:write:trusted",
+            "todo:draft",
+            "issue:create",
+            "issue:comment",
+            "pr:draft",
+            "changeset:propose",
+            "audit:run"
+          ],
+          sandboxId: "cfbox-local-01"
+        })
+        process.stdout.write(formatBootstrapEnvelope(minted) + "\n")
+      } catch {
+        await started.close()
+        console.error("Failed to prepare the local MCP bootstrap.")
+        return 1
+      }
     }
     return 0
   }
 
   console.error(`Unknown command: ${argv.join(" ")}`)
   return 2
+}
+
+function watchCheckout(root: string, initial: ReturnType<typeof resolveCheckoutIdentity>) {
+  const seedPath = join(root, "history", "mythical-history.json")
+  const readSeed = () => existsSync(seedPath) ? readFileSync(seedPath, "utf8") : null
+  const seed = readSeed()
+  return () => {
+    const current = resolveCheckoutIdentity(root)
+    if (current.repository !== initial.repository || current.commitSha !== initial.commitSha || seed !== readSeed()) {
+      throw new Error("Checkout or history changed. Restart the MCP server.")
+    }
+  }
 }
 
 const MAX_LOCAL_HTTP_BODY = 256 * 1024
@@ -647,6 +714,7 @@ export async function startLocalMcpHttpServer(options: {
   readonly port?: number
   readonly commitSha?: string
 }): Promise<{
+  readonly repository: string
   readonly server: Server
   readonly port: number
   readonly baseUrl: string
@@ -659,19 +727,22 @@ export async function startLocalMcpHttpServer(options: {
   const checkout = resolveCheckoutIdentity(options.repoRoot)
   const commitSha = options.commitSha ?? checkout.commitSha
   const store = new SharedObjectStore({ rootDir: join(options.repoRoot, ".smithers", "object-store") })
-  const factory = new FactoryState("smithersai/smithers-ci")
-  const history = loadHistory(options.repoRoot)
+  const factory = new FactoryState(checkout.repository)
+  const checkCheckout = watchCheckout(options.repoRoot, checkout)
+  const history = loadHistory(options.repoRoot, checkout.repository)
   let boundPort = requestedPort
   let tokens = new OneTimeTokenStore({ baseUrl: `http://127.0.0.1:${requestedPort}` })
   let mcp = new SmithersCloudMcpServer({
     repoRoot: options.repoRoot,
-    repository: "smithersai/smithers-ci",
+    repository: checkout.repository,
     baseUrl: `http://127.0.0.1:${requestedPort}`,
     commitSha,
     store,
     tokens,
     factory,
-    history
+    history,
+    checkCheckout,
+    transport: "http"
   })
 
   const readJsonBody = (
@@ -721,11 +792,16 @@ export async function startLocalMcpHttpServer(options: {
       res.end(JSON.stringify(mcp.oauthAuthorizationServerMetadata()))
       return
     }
-    if (req.method === "POST" && (url.pathname === "/mcp" || url.pathname === "/smithersai/smithers-ci/mcp")) {
+    if (req.method === "POST" && (url.pathname === "/mcp" || url.pathname === `/${checkout.repository}/mcp`)) {
       readJsonBody(req, (err, payload) => {
         if (err || !payload) {
           res.statusCode = err?.status ?? 400
           res.end(JSON.stringify(err?.body ?? { error: "invalid_json" }))
+          return
+        }
+        if (payload.jsonrpc === "2.0" && typeof payload.method === "string" && !("id" in payload)) {
+          res.statusCode = 202
+          res.end()
           return
         }
         const answer = mcp.handleRpc(payload as unknown as JsonRpcRequest, req.headers.authorization)
@@ -736,7 +812,7 @@ export async function startLocalMcpHttpServer(options: {
       })
       return
     }
-    if (req.method === "POST" && url.pathname === "/smithersai/smithers-ci/mcp/exchange") {
+    if (req.method === "POST" && url.pathname === `/${checkout.repository}/mcp/exchange`) {
       readJsonBody(req, (err, body) => {
         if (err || !body) {
           res.statusCode = err?.status ?? 400
@@ -745,7 +821,7 @@ export async function startLocalMcpHttpServer(options: {
         }
         const redeemed = tokens.redeem({
           rawToken: typeof body.token === "string" ? body.token : "",
-          repository: "smithersai/smithers-ci",
+          repository: checkout.repository,
           pkceVerifier: typeof body.pkceVerifier === "string" ? body.pkceVerifier : null
         })
         if (!redeemed.ok) {
@@ -770,29 +846,40 @@ export async function startLocalMcpHttpServer(options: {
     res.end(JSON.stringify({ error: "not_found" }))
   })
 
-  await new Promise<void>((resolveListen) => {
-    server.listen(requestedPort, "127.0.0.1", () => {
+  await new Promise<void>((resolveListen, reject) => {
+    const onError = (error: Error) => {
+      server.off("listening", onListening)
+      reject(error)
+    }
+    const onListening = () => {
+      server.off("error", onError)
       const addr = server.address()
       boundPort = typeof addr === "object" && addr ? addr.port : requestedPort
       const baseUrl = `http://127.0.0.1:${boundPort}`
       tokens = new OneTimeTokenStore({ baseUrl })
       mcp = new SmithersCloudMcpServer({
         repoRoot: options.repoRoot,
-        repository: "smithersai/smithers-ci",
+        repository: checkout.repository,
         baseUrl,
         commitSha,
         store,
         tokens,
         factory,
-        history
+        history,
+        checkCheckout,
+        transport: "http"
       })
       resolveListen()
-    })
+    }
+    server.once("error", onError)
+    server.once("listening", onListening)
+    server.listen(requestedPort, "127.0.0.1")
   })
 
   const baseUrl = `http://127.0.0.1:${boundPort}`
   return {
     server,
+    repository: checkout.repository,
     port: boundPort,
     baseUrl,
     tokens,
@@ -814,22 +901,30 @@ export async function runMcpStdioServer(options: {
   const commitSha = options.commitSha ?? checkout.commitSha
   const baseUrl = "stdio://smithers-ci"
   const store = new SharedObjectStore({ rootDir: join(options.repoRoot, ".smithers", "object-store") })
-  const factory = new FactoryState("smithersai/smithers-ci")
-  const history = loadHistory(options.repoRoot)
+  const factory = new FactoryState(checkout.repository)
+  const checkCheckout = watchCheckout(options.repoRoot, checkout)
+  const history = loadHistory(options.repoRoot, checkout.repository)
   const tokens = new OneTimeTokenStore({ baseUrl })
   const mcp = new SmithersCloudMcpServer({
     repoRoot: options.repoRoot,
-    repository: "smithersai/smithers-ci",
+    repository: checkout.repository,
     baseUrl,
     commitSha,
     store,
     tokens,
     factory,
-    history
+    history,
+    checkCheckout,
+    transport: "stdio"
   })
 
   let framing: "ndjson" | "content-length" = "ndjson"
-  let buf: Buffer = Buffer.alloc(0)
+  const maxHeader = 8192
+  const frame = Buffer.allocUnsafe(MAX_LOCAL_HTTP_BODY + 1)
+  let used = 0
+  let remaining: number | null = null
+  let discarding = false
+  let header = false
 
   const writeResponse = (msg: Record<string, unknown>): void => {
     const json = JSON.stringify(msg)
@@ -862,69 +957,76 @@ export async function runMcpStdioServer(options: {
     writeResponse(answer as unknown as Record<string, unknown>)
   }
 
-  const drain = (): void => {
-    while (buf.length > 0) {
-      let start = 0
-      while (start < buf.length && (buf[start] === 0x0a || buf[start] === 0x0d)) {
-        start += 1
-      }
-      if (start > 0) {
-        buf = buf.subarray(start)
-        if (buf.length === 0) return
-      }
+  const rejectFrame = (message: string) => {
+    used = 0
+    writeResponse({ jsonrpc: "2.0", id: null, error: { code: -32700, message } })
+  }
 
-      const prefix = buf.subarray(0, Math.min(32, buf.length)).toString("ascii")
-      if (/^Content-Length:/i.test(prefix)) {
-        const sep = buf.indexOf("\r\n\r\n")
-        if (sep === -1) return
-        const header = buf.subarray(0, sep).toString("ascii")
-        const match = /Content-Length:\s*(\d+)/i.exec(header)
-        if (!match) {
-          buf = buf.subarray(sep + 4)
-          writeResponse({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Invalid Content-Length header" } })
-          continue
+  const consume = (piece: Buffer) => {
+    for (const byte of piece) {
+      if (remaining !== null) {
+        if (!discarding) frame[used++] = byte
+        if (--remaining === 0) {
+          if (!discarding) handleRawFrame(frame.toString("utf8", 0, used))
+          used = 0
+          remaining = null
+          discarding = false
         }
-        const len = Number.parseInt(match[1]!, 10)
-        if (!Number.isSafeInteger(len) || len < 0 || len > MAX_LOCAL_HTTP_BODY) {
-          buf = Buffer.alloc(0)
-          writeResponse({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Content-Length exceeds limit" } })
-          return
-        }
-        const end = sep + 4 + len
-        if (buf.length < end) return
-        framing = "content-length"
-        const body = buf.subarray(sep + 4, end).toString("utf8")
-        buf = buf.subarray(end)
-        handleRawFrame(body)
         continue
       }
-
-      const nl = buf.indexOf(0x0a)
-      if (nl === -1) return
-      const line = buf.subarray(0, nl).toString("utf8").trim()
-      buf = buf.subarray(nl + 1)
-      if (line.length > 0) {
-        handleRawFrame(line)
+      if (discarding) {
+        if (byte === 10) discarding = false
+        continue
+      }
+      if (!used && (byte === 10 || byte === 13)) continue
+      if (!header && byte === 10) {
+        framing = "ndjson"
+        const line = frame.toString("utf8", 0, used).trim()
+        used = 0
+        if (line) handleRawFrame(line)
+        continue
+      }
+      if ((used === MAX_LOCAL_HTTP_BODY && byte !== 13) || used === frame.length) {
+        rejectFrame("Request exceeds maximum size")
+        discarding = true
+        continue
+      }
+      frame[used++] = byte
+      if (used === 15 && /^Content-Length:/i.test(frame.toString("ascii", 0, used))) {
+        header = true
+        framing = "content-length"
+      }
+      if (!header) continue
+      if (used > maxHeader) {
+        rejectFrame("Header exceeds maximum size")
+        header = false
+        discarding = true
+      } else if (byte === 10 && frame.readUInt32BE(used - 4) === 0x0d0a0d0a) {
+        const match = /^Content-Length:[ \t]*(\d+)[ \t]*\r\n/i.exec(frame.toString("ascii", 0, used))
+        const length = Number(match?.[1])
+        header = false
+        used = 0
+        if (!Number.isSafeInteger(length) || length <= 0) {
+          rejectFrame("Invalid Content-Length header")
+          continue
+        }
+        remaining = length
+        if (length > MAX_LOCAL_HTTP_BODY) {
+          rejectFrame("Content-Length exceeds limit")
+          discarding = true
+        }
       }
     }
   }
 
   await new Promise<void>((resolveDone) => {
-    input.on("data", (chunk: Buffer | string) => {
-      const piece = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, "utf8")
-      if (buf.length + piece.length > MAX_LOCAL_HTTP_BODY) {
-        buf = Buffer.alloc(0)
-        writeResponse({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Request exceeds maximum size" } })
-        return
-      }
-      buf = buf.length === 0 ? piece : Buffer.concat([buf, piece])
-      drain()
-    })
+    input.on("data", (chunk: Buffer | string) => consume(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)))
     input.on("end", () => {
-      if (buf.length > 0) {
-        const trailing = buf.toString("utf8").trim()
-        buf = Buffer.alloc(0)
-        if (trailing.length > 0) handleRawFrame(trailing)
+      if (!discarding && (header || remaining !== null)) rejectFrame("Incomplete Content-Length frame")
+      else if (!discarding && used) {
+        framing = "ndjson"
+        const line = frame.toString("utf8", 0, used).trim()
+        if (line) handleRawFrame(line)
       }
       resolveDone()
     })

@@ -1,7 +1,7 @@
-import { mkdtempSync, writeFileSync } from "node:fs"
+import { rmSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, onTestFinished } from "vitest"
 import { signExecutionClaim, verifyExecutionTrust } from "../trust/ExecutionTrust.ts"
 import { ObjectStoreError, SharedObjectStore } from "./ObjectStore.ts"
 import { sha256Hex } from "../auth/OneTimeToken.ts"
@@ -45,6 +45,7 @@ function makeUntrustedCommunity() {
 describe("SharedObjectStore", () => {
   it("allows trusted sandboxes to populate /ac and /cas and lets untrusted runs read warm hits", () => {
     const dir = mkdtempSync(join(tmpdir(), "smithers-ci-store-"))
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
     const store = new SharedObjectStore({ rootDir: dir })
     const trusted = makeTrustedSandbox()
     const untrusted = makeUntrustedCommunity()
@@ -68,6 +69,7 @@ describe("SharedObjectStore", () => {
 
   it("isolates untrusted artifacts from trusted artifacts without overwriting trusted pointers", () => {
     const dir = mkdtempSync(join(tmpdir(), "smithers-ci-artifacts-"))
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
     const store = new SharedObjectStore({ rootDir: dir })
     const trusted = makeTrustedSandbox()
     const untrusted = makeUntrustedCommunity()
@@ -92,6 +94,7 @@ describe("SharedObjectStore", () => {
 
   it("detects corrupted CAS objects with integrity_mismatch", () => {
     const dir = mkdtempSync(join(tmpdir(), "smithers-ci-corrupt-"))
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
     const store = new SharedObjectStore({ rootDir: dir })
     const trusted = makeTrustedSandbox()
     const digest = store.putCas("original-bytes", trusted)

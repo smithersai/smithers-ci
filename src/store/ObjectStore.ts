@@ -9,6 +9,7 @@ import {
   unlinkSync,
   writeFileSync
 } from "node:fs"
+import { DatabaseSync } from "node:sqlite"
 import { dirname, join, resolve } from "node:path"
 import {
   type TrustTier,
@@ -34,6 +35,13 @@ export interface CacheEntryRecord {
   readonly actor: string
   readonly commitSha: string
   readonly recordedAt: string
+}
+
+interface ArtifactInput {
+  readonly name: string
+  readonly data: Buffer | string
+  readonly contentType: string
+  readonly visibility?: "public" | "private"
 }
 
 export interface ArtifactMetadata {
@@ -159,11 +167,51 @@ export class SharedObjectStore {
     mkdirSync(this.acDir, { recursive: true })
   }
 
+  // SQLite supplies a process-wide, crash-released file lock. The atomic index
+  // rename remains the commit point, preserving existing on-disk stores.
+  private withLock<T>(run: () => T): T {
+    const lock = new DatabaseSync(join(this.rootDir, "artifacts.lock.sqlite"))
+    try {
+      lock.exec("PRAGMA busy_timeout = 10000; BEGIN IMMEDIATE")
+      return run()
+    } finally {
+      lock.close()
+    }
+  }
+
   private readIndex(): ArtifactMetadata[] {
-    if (!existsSync(this.artifactsIndexPath)) return []
-    const raw = readFileSync(this.artifactsIndexPath, "utf8")
-    const parsed = JSON.parse(raw) as unknown
-    return Array.isArray(parsed) ? (parsed as ArtifactMetadata[]) : []
+    let raw: string
+    try {
+      raw = readFileSync(this.artifactsIndexPath, "utf8")
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return []
+      throw error
+    }
+    const corrupt = new ObjectStoreError("integrity_mismatch", `Corrupt artifact index at ${this.artifactsIndexPath}`)
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(raw)
+    } catch {
+      throw corrupt
+    }
+    if (!Array.isArray(parsed)) throw corrupt
+    const keys = new Set<string>()
+    for (const item of parsed) {
+      if (!item || typeof item !== "object" ||
+          typeof item.name !== "string" || !ARTIFACT_NAME_RE.test(item.name) ||
+          typeof item.namespace !== "string" || !item.namespace ||
+          item.key !== `${item.namespace}/${item.name}` || keys.has(item.key) ||
+          typeof item.sha256 !== "string" || !DIGEST_RE.test(item.sha256) ||
+          !Number.isSafeInteger(item.bytes) || item.bytes < 0 || item.bytes > MAX_ARTIFACT_BYTES ||
+          typeof item.actor !== "string" || typeof item.commitSha !== "string" ||
+          typeof item.createdAt !== "string" || !Number.isFinite(Date.parse(item.createdAt)) ||
+          typeof item.contentType !== "string" || !["public", "private"].includes(item.visibility) ||
+          typeof item.trusted !== "boolean" ||
+          (item.trusted ? !["trusted:sandbox", "trusted:maintainer"].includes(item.trustTier)
+                        : item.trustTier !== "untrusted:community")) throw corrupt
+      keys.add(item.key)
+    }
+    return parsed
   }
 
   private writeIndex(entries: ReadonlyArray<ArtifactMetadata>): void {
@@ -211,11 +259,17 @@ export class SharedObjectStore {
     if (buf.byteLength > MAX_ARTIFACT_BYTES) {
       throw new ObjectStoreError("too_large", `Object exceeds ${MAX_ARTIFACT_BYTES} bytes`)
     }
-    return this.writeBlobToDir(this.casDir, buf)
+    return this.withLock(() => {
+      const digest = this.writeBlobToDir(this.casDir, buf)
+      // A direct CAS put (including an action-cache write) pins this blob.
+      const marker = this.ownershipMarker(digest)
+      if (existsSync(marker)) unlinkSync(marker)
+      return digest
+    })
   }
 
   getCas(digest: string): Buffer | null {
-    return this.readBlobFromDir(this.casDir, digest)
+    return this.withLock(() => this.readBlobFromDir(this.casDir, digest))
   }
 
   putActionCache(
@@ -298,59 +352,94 @@ export class SharedObjectStore {
       readonly execution: VerifiedExecution
     }
   ): ArtifactMetadata {
-    validateArtifactName(name)
-    const buf = typeof data === "string" ? Buffer.from(data, "utf8") : data
-    if (buf.byteLength > MAX_ARTIFACT_BYTES) {
-      throw new ObjectStoreError("too_large", `Artifact exceeds ${MAX_ARTIFACT_BYTES} bytes`)
-    }
+    return this.putArtifacts([{ name, data, contentType: options.contentType, visibility: options.visibility }], options.execution)[0]!
+  }
 
-    const policy = evaluateExecutionPolicy(options.execution)
-    const isTrustedWrite = policy.allowTrustedArtifactWrite && options.execution.trusted
-    const index = this.readIndex()
+  private ownershipMarker(digest: string): string {
+    return join(this.rootDir, "artifact-owned", digest)
+  }
+
+  private reclaim(retired: readonly ArtifactMetadata[], live: readonly ArtifactMetadata[]): void {
+    for (const item of retired) {
+      if (live.some((entry) => entry.trusted === item.trusted && entry.sha256 === item.sha256)) continue
+      try {
+        // Pre-existing trusted CAS files may have independent consumers.
+        if (item.trusted) {
+          const marker = this.ownershipMarker(item.sha256)
+          if (!existsSync(marker)) continue
+          unlinkSync(marker)
+        }
+        unlinkSync(join(item.trusted ? this.casDir : this.untrustedCasDir, item.sha256))
+      } catch (error) {
+        // Publication already committed. Never signal a failed write after rename.
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+          process.emitWarning(`Could not reclaim retired artifact ${item.sha256}`)
+        }
+      }
+    }
+  }
+
+  putArtifacts(inputs: readonly ArtifactInput[], execution: VerifiedExecution): ArtifactMetadata[] {
+    const policy = evaluateExecutionPolicy(execution)
+    const trusted = policy.allowTrustedArtifactWrite && execution.trusted
     const namespace = policy.artifactNamespace
-    const key = `${namespace}/${name}`
-
-    if (!isTrustedWrite) {
-      const actorEntries = index.filter(
-        (entry) => !entry.trusted && entry.actor === options.execution.actor && entry.key !== key
-      )
-      const actorBytes = actorEntries.reduce((sum, entry) => sum + entry.bytes, 0)
-      if (actorEntries.length >= this.maxUntrustedObjectsPerActor) {
-        throw new ObjectStoreError(
-          "quota_exceeded",
-          `Untrusted actor ${options.execution.actor} exceeded object quota (${this.maxUntrustedObjectsPerActor})`
-        )
+    const keys = new Set<string>()
+    const blobs = inputs.map(({ name, data, contentType, visibility }) => {
+      validateArtifactName(name)
+      const buf = typeof data === "string" ? Buffer.from(data) : data
+      if (buf.length > MAX_ARTIFACT_BYTES) throw new ObjectStoreError("too_large", "Artifact exceeds size limit")
+      const key = `${namespace}/${name}`
+      if (keys.has(key)) throw new ObjectStoreError("invalid_name", "Duplicate artifact in batch")
+      keys.add(key)
+      const meta: ArtifactMetadata = {
+        key, namespace, name, contentType, trusted, visibility: visibility ?? "public",
+        bytes: buf.length, sha256: sha256Bytes(buf), actor: execution.actor,
+        trustTier: trusted ? execution.effectiveTier : "untrusted:community",
+        commitSha: execution.commitSha, createdAt: new Date().toISOString()
       }
-      if (actorBytes + buf.byteLength > this.maxUntrustedBytesPerActor) {
-        throw new ObjectStoreError(
-          "quota_exceeded",
-          `Untrusted actor ${options.execution.actor} exceeded byte quota (${this.maxUntrustedBytesPerActor} bytes)`
-        )
+      return { meta, buf }
+    })
+    return this.withLock(() => {
+      const before = this.readIndex()
+      const entries = blobs.map(({ meta }) => meta)
+      const next = [...entries.slice().reverse(), ...before.filter((entry) => !keys.has(entry.key))]
+      if (!trusted) {
+        const owned = next.filter((entry) => !entry.trusted && entry.actor === execution.actor)
+        const bytes = owned.reduce((sum, entry) => sum + entry.bytes, 0)
+        if (owned.length > this.maxUntrustedObjectsPerActor || bytes > this.maxUntrustedBytesPerActor) {
+          throw new ObjectStoreError("quota_exceeded",
+            `Untrusted actor ${execution.actor} exceeded quota (${this.maxUntrustedObjectsPerActor} objects, ${this.maxUntrustedBytesPerActor} bytes). Prune old reports with store prune-audits or free space.`)
+        }
       }
-    }
+      const dir = trusted ? this.casDir : this.untrustedCasDir
+      try {
+        for (const { meta, buf } of blobs) {
+          if (trusted && !existsSync(join(dir, meta.sha256))) {
+            atomicWriteFile(this.ownershipMarker(meta.sha256), "")
+          }
+          this.writeBlobToDir(dir, buf)
+        }
+        this.writeIndex(next)
+      } catch (error) {
+        this.reclaim(entries, before)
+        throw error
+      }
+      this.reclaim(before.filter((entry) => keys.has(entry.key)), next)
+      return entries
+    })
+  }
 
-    const blobDir = isTrustedWrite ? this.casDir : this.untrustedCasDir
-    const digest = this.writeBlobToDir(blobDir, buf)
-
-    const metadata: ArtifactMetadata = {
-      name,
-      namespace,
-      key,
-      sha256: digest,
-      bytes: buf.byteLength,
-      contentType: options.contentType,
-      visibility: options.visibility ?? "public",
-      trustTier: isTrustedWrite ? options.execution.effectiveTier : "untrusted:community",
-      trusted: isTrustedWrite,
-      actor: options.execution.actor,
-      commitSha: options.execution.commitSha,
-      createdAt: new Date().toISOString()
-    }
-
-    const nextIndex = index.filter((entry) => entry.key !== key)
-    nextIndex.unshift(metadata)
-    this.writeIndex(nextIndex)
-    return metadata
+  pruneAudits(actor: string, keepCommit: string): number {
+    return this.withLock(() => {
+      const before = this.readIndex()
+      const removed = before.filter((entry) => !entry.trusted && entry.actor === actor &&
+        entry.commitSha !== keepCommit && /^lighthouse-audit\.(json|html)$/.test(entry.name))
+      if (!removed.length) return 0
+      const next = before.filter((entry) => !removed.includes(entry))
+      this.writeIndex(next)
+      this.reclaim(removed, next)
+      return removed.length
+    })
   }
 
   listArtifacts(
@@ -376,38 +465,42 @@ export class SharedObjectStore {
     key: string,
     options: { readonly allowPrivate?: boolean } = {}
   ): { readonly metadata: ArtifactMetadata; readonly data: Buffer } | null {
-    const entry = this.readIndex().find((item) => item.key === key)
-    if (!entry) return null
-    if (entry.visibility === "private" && !options.allowPrivate) {
-      throw new ObjectStoreError("forbidden", `Private artifact ${key} requires authorized read access`)
-    }
-    const blobDir = entry.trusted ? this.casDir : this.untrustedCasDir
-    const data = this.readBlobFromDir(blobDir, entry.sha256)
-    if (!data) return null
-    return { metadata: entry, data }
+    return this.withLock(() => {
+      const entry = this.readIndex().find((item) => item.key === key)
+      if (!entry) return null
+      if (entry.visibility === "private" && !options.allowPrivate) {
+        throw new ObjectStoreError("forbidden", `Private artifact ${key} requires authorized read access`)
+      }
+      const blobDir = entry.trusted ? this.casDir : this.untrustedCasDir
+      const data = this.readBlobFromDir(blobDir, entry.sha256)
+      if (!data) return null
+      return { metadata: entry, data }
+    })
   }
 
   stats(): StoreStats {
-    const casFiles = readdirSync(this.casDir).filter((f) => DIGEST_RE.test(f))
-    const untrustedCasFiles = readdirSync(this.untrustedCasDir).filter((f) => DIGEST_RE.test(f))
-    const acFiles = readdirSync(this.acDir).filter((f) => f.endsWith(".json"))
-    const index = this.readIndex()
-    let totalBytes = 0
-    for (const file of casFiles) {
-      totalBytes += statSync(join(this.casDir, file)).size
-    }
-    for (const file of untrustedCasFiles) {
-      totalBytes += statSync(join(this.untrustedCasDir, file)).size
-    }
-    return {
-      endpoint: this.endpoint,
-      localRoot: this.rootDir,
-      casObjects: casFiles.length,
-      untrustedCasObjects: untrustedCasFiles.length,
-      actionCacheEntries: acFiles.length,
-      trustedArtifacts: index.filter((item) => item.trusted).length,
-      untrustedArtifacts: index.filter((item) => !item.trusted).length,
-      totalBytes
-    }
+    return this.withLock(() => {
+      const casFiles = readdirSync(this.casDir).filter((f) => DIGEST_RE.test(f))
+      const untrustedCasFiles = readdirSync(this.untrustedCasDir).filter((f) => DIGEST_RE.test(f))
+      const acFiles = readdirSync(this.acDir).filter((f) => f.endsWith(".json"))
+      const index = this.readIndex()
+      let totalBytes = 0
+      for (const file of casFiles) {
+        totalBytes += statSync(join(this.casDir, file)).size
+      }
+      for (const file of untrustedCasFiles) {
+        totalBytes += statSync(join(this.untrustedCasDir, file)).size
+      }
+      return {
+        endpoint: this.endpoint,
+        localRoot: this.rootDir,
+        casObjects: casFiles.length,
+        untrustedCasObjects: untrustedCasFiles.length,
+        actionCacheEntries: acFiles.length,
+        trustedArtifacts: index.filter((item) => item.trusted).length,
+        untrustedArtifacts: index.filter((item) => !item.trusted).length,
+        totalBytes
+      }
+    })
   }
 }

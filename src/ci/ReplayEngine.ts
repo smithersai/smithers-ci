@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs"
-import { isAbsolute, join, relative, resolve, sep } from "node:path"
+import { isAbsolute, join, matchesGlob, relative, resolve, sep } from "node:path"
 import { SharedObjectStore } from "../store/ObjectStore.ts"
 import {
   type TrustTier,
@@ -123,27 +123,37 @@ export const DEFAULT_REPLAY_TARGETS: ReadonlyArray<ReplayTargetSpec> = [
 
 function collectInputFiles(repoRoot: string, paths: ReadonlyArray<string>): string[] {
   const found = new Set<string>()
-  const walk = (abs: string) => {
+  const excluded = new Set(["node_modules", ".git", ".jj", "dist"])
+  const walk = (abs: string, pattern?: string) => {
     if (!existsSync(abs)) return
     const st = lstatSync(abs)
     if (st.isSymbolicLink()) return
     if (st.isFile()) {
-      found.add(abs)
+      if (!pattern || matchesGlob(relative(repoRoot, abs), pattern)) found.add(abs)
       return
     }
     if (st.isDirectory()) {
       for (const name of readdirSync(abs).sort()) {
-        if (name === "node_modules" || name === ".git" || name === ".jj" || name === "dist") continue
-        walk(join(abs, name))
+        if (excluded.has(name)) continue
+        walk(join(abs, name), pattern)
       }
     }
   }
   for (const rel of paths) {
     const parts = sep === "/" ? rel.split("/") : rel.split(/[\\/]/)
     if (isAbsolute(rel) || parts.includes("..")) throw new Error("Replay input must stay inside repository")
+    if (parts.some((part) => excluded.has(part))) continue
+    // Walk only the literal prefix, with the same symlink and directory
+    // exclusions for glob patterns and explicit files.
+    const wildcard = parts.findIndex((part) => /[*?\[\]{}()]/.test(part))
+    const pattern = wildcard < 0 ? undefined : parts.filter((part) => part && part !== ".").join(sep)
     // A direct declaration can start below a symlink, bypassing walk's leaf check.
     let current = repoRoot
     for (const [index, part] of parts.entries()) {
+      if (index === wildcard) {
+        walk(current, pattern)
+        break
+      }
       current = join(current, part)
       const st = lstatSync(current, { throwIfNoEntry: false })
       if (!st || st.isSymbolicLink()) break

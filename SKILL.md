@@ -22,7 +22,7 @@ repository. Replace `/path/to/factory` below with its absolute path.
        |      +-- skills/smithers-ci-review-gates/SKILL.md  (recurring review -> CI gates)
        |
        +--> Local Stdio MCP (node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs mcp)
-       |      +-- All 21 tools over stdin/stdout JSON-RPC 2.0 (zero HTTP server)
+       |      +-- 15 read tools over stdin/stdout JSON-RPC 2.0 (zero HTTP server)
        |          Includes repo_tree, repo_read_file, ci_init_plan, live audit_run
        |
        +--> Remote / Local HTTP MCP (/mcp + /smithersai/smithers-ci/mcp)
@@ -62,9 +62,9 @@ Live Markdown endpoints embedded in the docs Worker:
 
 ## 2. Connect Smithers CI as an MCP Server
 
-Choose local stdio when analyzing a repository on disk (gives you all 21 tools with zero HTTP port), or Streamable HTTP when connecting to a shared Smithers Cloud factory.
+Choose local stdio when analyzing a repository on disk (gives you 15 read tools with zero HTTP port), or Streamable HTTP when connecting to a shared Smithers Cloud factory.
 
-### Local Stdio MCP (Zero HTTP Server, All 21 Tools)
+### Local Stdio MCP (Zero HTTP Server, 15 Read Tools)
 
 Run `node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs mcp` (or `node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs mcp --stdio`) inside any repository directory. It speaks newline-delimited JSON-RPC 2.0 over stdin and stdout (MCP protocol `2025-11-25`) directly against `SmithersCloudMcpServer`.
 
@@ -113,7 +113,7 @@ Quick client setup:
 
 ## 3. Complete MCP Tool Catalog (21 Tools)
 
-All 15 read tools work without authentication. The 6 write tools require a scoped bearer lease (`Authorization: Bearer sms_...`) redeemed from a single-use `smo_` token.
+Local HTTP has 21 tools. Stdio has the 15 public reads. The Worker has 18 tools, excluding `repo_tree`, `repo_read_file` and `ci_init_plan`. Only local HTTP supports `audit_run` with artifact storage. The 6 write tools require a scoped bearer lease (`Authorization: Bearer sms_...`) redeemed from a single-use `smo_` token.
 
 | Tool | Required Scope | Arguments | Availability & Purpose |
 | --- | --- | --- | --- |
@@ -151,7 +151,7 @@ node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs inventory -
 # 2. Scaffold skills, Smithers flows, and .smithers/ci-acceleration.json (idempotent)
 node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs init
 node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs init --agents all --target-speedup 10
-node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs init --check
+node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs init --agents all --target-speedup 10 --check
 
 # 3. Run incremental replay and 6-category Lighthouse backpressure audit
 node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs replay --json
@@ -161,8 +161,8 @@ node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs audit --out
 node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs mcp
 node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs mcp serve --port 7440 --mint-bootstrap
 
-# 5. Mint a single-use smo_ sandbox bootstrap token into a mode-600 file
-node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs auth mint \
+# 5. Demonstrate the file format only. No server can redeem this sample.
+node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs auth mint --demo \
   --subject sandbox:cfbox-01 \
   --tier trusted:sandbox \
   --ttl 300 \
@@ -184,7 +184,7 @@ Never pass long-lived API keys into sandboxes or pass secrets on `argv`. Smither
    - `GET /.well-known/oauth-authorization-server` (RFC 8414, PKCE `S256`)
 2. **Mint a single-use `smo_<64hex>` token:**
    - Stored strictly as a SHA-256 digest with short TTL (default 300s).
-   - `smithers-ci auth mint --out <path>` writes a mode-600 token file plus companion `.json` scope receipt and refuses symlinks or overwrites.
+   - For a local server use `mcp serve --mint-bootstrap`. Keep the issuing process running, keep its output private and use the printed loopback exchange URL.
    - Public browser or unverified callers are always capped at `untrusted:community` and privileged scopes (`cache:write`, `artifact:write:trusted`, `gate:satisfy`) are stripped automatically.
 3. **Redeem once atomically:**
    - `POST /smithersai/smithers-ci/mcp/exchange` with `{ "token": "smo_...", "pkceVerifier": "..." }`.

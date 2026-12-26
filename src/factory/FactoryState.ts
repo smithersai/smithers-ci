@@ -524,6 +524,10 @@ export class FactoryState {
     },
     execution: VerifiedExecution
   ): ChangesetRecord {
+    const parentId = this.changesets.at(-1)?.id ?? null
+    if (input.parentId !== undefined && input.parentId !== parentId) {
+      throw new Error("Changeset parent must be the current stack tip")
+    }
     const receiptValid =
       execution.trusted &&
       verifyGateReceipt(input.gateReceipt, {
@@ -534,7 +538,7 @@ export class FactoryState {
     const record: ChangesetRecord = {
       id: `cs-${String(this.changesets.length + 1).padStart(2, "0")}`,
       stackPosition: this.changesets.length + 1,
-      parentId: input.parentId ?? (this.changesets[this.changesets.length - 1]?.id ?? null),
+      parentId,
       branch: input.branch.trim(),
       title: input.title.trim(),
       commitSha: execution.commitSha,

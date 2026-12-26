@@ -1,5 +1,5 @@
 import { DatabaseSync, type SQLInputValue } from "node:sqlite"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, onTestFinished } from "vitest"
 import { type DurableStateLike, FactoryHubDO, webPkceS256 } from "./FactoryHubDO.ts"
 
 const MCP_URL = "https://smithers.sh/smithersai/smithers-ci/mcp"
@@ -15,6 +15,7 @@ interface Changeset {
 /** Durable Object storage backed by real SQLite, so row order and key conflicts are not simulated. */
 function createSqliteState() {
   const db = new DatabaseSync(":memory:")
+  onTestFinished(() => db.close())
   const state: DurableStateLike = {
     storage: {
       sql: {
@@ -36,7 +37,7 @@ function createSqliteState() {
       .prepare("SELECT data_json FROM factory_changesets ORDER BY stack_position")
       .all()
       .map((row) => JSON.parse(String(row.data_json)) as Changeset)
-  return { state, storedChangesets }
+  return { state, storedChangesets, db }
 }
 
 async function post(hub: FactoryHubDO, path: string, body: unknown, lease?: string): Promise<unknown> {
@@ -56,7 +57,7 @@ async function openCommunityLease(hub: FactoryHubDO): Promise<string> {
   const { token } = (await post(hub, "/mint", {
     subject: "agent:stack-author",
     trustTier: "untrusted:community",
-    scopes: ["mcp:read", "changeset:propose"],
+    scopes: ["mcp:read", "changeset:propose", "todo:draft", "issue:create", "pr:draft"],
     pkceChallenge: await webPkceS256(pkceVerifier)
   })) as { token: string }
   const { leaseToken } = (await post(hub, "/exchange", { token, pkceVerifier })) as { leaseToken: string }
@@ -114,7 +115,7 @@ describe("FactoryHubDO changeset stack", () => {
     expect(await listChangesets(restarted)).toEqual(storedChangesets().slice(-HYDRATION_WINDOW))
   })
 
-  it("fails instead of replacing a stored changeset when its ID is already taken", async () => {
+  it("uses the durable stack tip even when another instance has advanced", async () => {
     const { state, storedChangesets } = createSqliteState()
     const current = new FactoryHubDO(state)
     const lease = await openCommunityLease(current)
@@ -122,9 +123,46 @@ describe("FactoryHubDO changeset stack", () => {
     const staleList = await listChangesets(stale)
     const kept = await propose(current, lease, "Stored first")
 
-    await expect(propose(stale, lease, "Same ID from a stale instance")).rejects.toThrow(/UNIQUE constraint/)
+    const next = await propose(stale, lease, "Next from stale instance")
+    expect(next.parentId).toBe(kept.id)
+    expect(storedChangesets().slice(-2)).toEqual([kept, next])
+    expect((await listChangesets(stale)).slice(-2)).toEqual([kept, next])
+    expect(next.stackPosition).toBe(staleList.at(-1)!.stackPosition + 2)
+  })
 
-    expect(storedChangesets().at(-1)).toEqual(kept)
-    expect(await listChangesets(stale)).toEqual(staleList)
+  it("fails instead of replacing a conflicting changeset ID", async () => {
+    const { db, state, storedChangesets } = createSqliteState()
+    const hub = new FactoryHubDO(state)
+    const lease = await openCommunityLease(hub)
+    const before = await listChangesets(hub)
+    const id = `cs-${String(before.at(-1)!.stackPosition + 1).padStart(2, "0")}`
+    db.prepare("INSERT INTO factory_changesets VALUES (?, 0, ?)").run(id, JSON.stringify({ id, title: "existing" }))
+    await expect(propose(hub, lease, "Conflicting ID")).rejects.toThrow(/UNIQUE constraint/)
+    expect(storedChangesets()[0]?.title).toBe("existing")
+    expect(await listChangesets(hub)).toEqual(before)
+  })
+
+  it.each([
+    ["todo_draft", "todos", "todo", "id"],
+    ["issue_create", "issues", "issue", "number"],
+    ["pull_draft", "pulls", "pull", "number"]
+  ])("allocates distinct durable IDs for stale %s writers", async (tool, table, field, key) => {
+    const { db, state } = createSqliteState()
+    const current = new FactoryHubDO(state)
+    const lease = await openCommunityLease(current)
+    const stale = new FactoryHubDO(state)
+    await listChangesets(stale)
+    const add = async (hub: FactoryHubDO, title: string) => {
+      const payload = await post(hub, "", {
+        jsonrpc: "2.0", id: 1, method: "tools/call",
+        params: { name: tool, arguments: { title, body: "test", branch: "demo" } }
+      }, lease) as { result: { structuredContent: Record<string, Record<string, string | number>> } }
+      return payload.result.structuredContent[field]!
+    }
+    const first = await add(current, "Created first")
+    const second = await add(stale, "Created second")
+    expect(first[key]).not.toEqual(second[key])
+    const stored = db.prepare(`SELECT data_json FROM factory_${table} WHERE ${key} = ?`).get(first[key]!)
+    expect(JSON.parse(String(stored?.data_json))).toEqual(first)
   })
 })

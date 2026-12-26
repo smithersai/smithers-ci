@@ -1,3 +1,5 @@
+import { checkWorkerInput } from "../src/mcp/WorkerLimits.ts"
+import { searchHistory } from "../src/history/Search.ts"
 import { FACTORY_SNAPSHOT } from "../app/src/data/generatedSnapshot.ts"
 
 export interface SqlCursorLike {
@@ -76,8 +78,6 @@ const MAX_DO_ARTIFACT_BYTES = 64 * 1024 // 64 KiB cap per artifact in DO SQLite
 const MAX_DO_UNTRUSTED_ARTIFACTS = 50
 const MAX_DO_UNTRUSTED_TOTAL_BYTES = 512 * 1024 // 512 KiB cumulative cap for untrusted blobs
 const MAX_DO_HYDRATE_ROWS = 200
-const MAX_TEXT_FIELD = 4000
-const MAX_TITLE_FIELD = 200
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return v !== null && typeof v === "object" && !Array.isArray(v)
@@ -164,13 +164,28 @@ export class FactoryHubDO {
     if (this.storage.transactionSync) {
       return this.storage.transactionSync(fn)
     }
-    return fn()
+    if (!this.sql) return fn()
+    // Standalone SQLite adapters lack the Durable Object transaction wrapper.
+    this.sql.exec("BEGIN IMMEDIATE")
+    try {
+      const result = fn()
+      this.sql.exec("COMMIT")
+      return result
+    } catch (error) {
+      this.sql.exec("ROLLBACK")
+      throw error
+    }
   }
 
   private ensureSchema(): void {
-    if (this.initialized) return
+    if (this.initialized || !this.sql) return
+    this.runAtomic(() => this.initializeStorage())
     this.initialized = true
+  }
+
+  private initializeStorage(): void {
     if (!this.sql) return
+    this.waitlist.clear()
 
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS one_time_tokens (
@@ -314,7 +329,7 @@ export class FactoryHubDO {
     }
 
     // Hydrate metadata only (never load artifact payload bodies into DO RAM on startup).
-    const artRows = this.sql.exec(`SELECT key, meta_json FROM factory_artifacts ORDER BY created_at DESC LIMIT ?`, MAX_DO_HYDRATE_ROWS).toArray()
+    const artRows = this.sql.exec(`SELECT key, meta_json FROM factory_artifacts ORDER BY created_at DESC, rowid DESC LIMIT ?`, MAX_DO_HYDRATE_ROWS).toArray()
     if (artRows.length === 0) {
       for (const item of FACTORY_SNAPSHOT.artifacts) {
         this.sql.exec(
@@ -351,7 +366,7 @@ export class FactoryHubDO {
   }
 
   private saveToken(rec: OneTimeTokenRecord): void {
-    this.tokens.set(rec.digest, rec)
+    if (!this.sql) this.tokens.set(rec.digest, rec)
     if (this.sql) {
       this.sql.exec(
         `INSERT OR REPLACE INTO one_time_tokens (digest, id, subject, trust_tier, scopes_json, pkce_challenge, expires_at, redeemed_at, revoked_at)
@@ -385,7 +400,6 @@ export class FactoryHubDO {
         redeemedAt: row.redeemed_at ? String(row.redeemed_at) : null,
         revokedAt: row.revoked_at ? String(row.revoked_at) : null
       }
-      this.tokens.set(rec.digest, rec)
       return rec
     }
     return this.tokens.get(digest) ?? null
@@ -405,7 +419,6 @@ export class FactoryHubDO {
         expiresAt: String(row.expires_at),
         revokedAt: row.revoked_at ? String(row.revoked_at) : null
       }
-      this.leases.set(lease.digest, lease)
       return lease
     }
     return this.leases.get(digest) ?? null
@@ -419,7 +432,18 @@ export class FactoryHubDO {
     return this.waitlist.size
   }
 
+  private findIssue(number: number): (typeof this.issues)[number] | undefined {
+    if (!Number.isSafeInteger(number)) return undefined
+    if (!this.sql) return this.issues.find((issue) => issue.number === number)
+    const row = this.sql.exec("SELECT data_json FROM factory_issues WHERE number = ?", number).toArray()[0]
+    return row ? JSON.parse(String(row.data_json)) : undefined
+  }
+
   private nextTodoSeq(): number {
+    if (this.sql) {
+      const row = this.sql.exec("SELECT MAX(seq) AS seq, MAX(CAST(substr(id, 6) AS INTEGER)) AS suffix FROM factory_todos").toArray()[0]
+      return 1 + Math.max(Number(row?.seq ?? 0), Number(row?.suffix ?? 0))
+    }
     let maxNum = 0
     for (const t of this.todos) {
       const m = /^todo-(\d+)$/.exec(t.id)
@@ -429,6 +453,10 @@ export class FactoryHubDO {
   }
 
   private nextIssueNumber(): number {
+    if (this.sql) {
+      const row = this.sql.exec("SELECT MAX(number) AS n FROM factory_issues").toArray()[0]
+      return Math.max(0, Number(row?.n ?? 0)) + 1
+    }
     let maxNum = 0
     for (const i of this.issues) {
       maxNum = Math.max(maxNum, i.number)
@@ -436,15 +464,17 @@ export class FactoryHubDO {
     return maxNum + 1
   }
 
-  private nextStackPosition(): number {
-    let maxPos = 0
-    for (const c of this.changesets) {
-      maxPos = Math.max(maxPos, c.stackPosition)
-    }
-    return maxPos + 1
+  private stackTip() {
+    if (!this.sql) return this.changesets.at(-1)
+    const row = this.sql.exec("SELECT id, stack_position FROM factory_changesets ORDER BY stack_position DESC LIMIT 1").toArray()[0]
+    return row ? { id: String(row.id), stackPosition: Number(row.stack_position) } : undefined
   }
 
   private nextPrNumber(): number {
+    if (this.sql) {
+      const row = this.sql.exec("SELECT MAX(number) AS n FROM factory_pulls").toArray()[0]
+      return Math.max(100, Number(row?.n ?? 0)) + 1
+    }
     let maxNum = 100
     for (const p of this.pulls) {
       maxNum = Math.max(maxNum, p.number)
@@ -481,7 +511,6 @@ export class FactoryHubDO {
       }
       const createdAt = new Date().toISOString()
       const existed = this.waitlist.has(repo)
-      this.waitlist.set(repo, this.waitlist.get(repo) ?? createdAt)
       if (this.sql) {
         this.sql.exec(
           `INSERT OR IGNORE INTO waitlist_requests (repo, created_at) VALUES (?, ?)`,
@@ -489,6 +518,7 @@ export class FactoryHubDO {
           createdAt
         )
       }
+      this.waitlist.set(repo, this.waitlist.get(repo) ?? createdAt)
       return json(
         {
           ok: true,
@@ -663,8 +693,7 @@ export class FactoryHubDO {
           }
         }
 
-        rec.redeemedAt = nowIso
-        this.tokens.set(rec.digest, rec)
+        if (!this.sql) rec.redeemedAt = nowIso
 
         const lease: LeaseRecord = {
           leaseId,
@@ -689,7 +718,7 @@ export class FactoryHubDO {
             lease.revokedAt
           )
         }
-        this.leases.set(lease.digest, lease)
+        if (!this.sql) this.leases.set(lease.digest, lease)
         return { ok: true, lease }
       })
 
@@ -739,6 +768,9 @@ export class FactoryHubDO {
     }
     const payload = parsed.data
 
+    if (payload.jsonrpc === "2.0" && typeof payload.method === "string" && !("id" in payload)) {
+      return new Response(null, { status: 202 })
+    }
     const rawId = payload.id
     const id = typeof rawId === "string" || typeof rawId === "number" ? rawId : null
     const authRes = await this.verifyAuth(request)
@@ -746,6 +778,8 @@ export class FactoryHubDO {
       return json({ jsonrpc: "2.0", id, error: { code: -32001, message: "Invalid or expired MCP lease" } }, 401)
     }
     const lease = authRes.lease
+
+    if (payload.method === "ping") return json({ jsonrpc: "2.0", id, result: {} })
 
     if (payload.method === "initialize") {
       return json({
@@ -813,43 +847,48 @@ export class FactoryHubDO {
       const trustTier = lease?.trustTier ?? "untrusted:community"
       const trusted = trustTier !== "untrusted:community"
 
+      const invalid = checkWorkerInput(name, args)
+      if (invalid) return json({ jsonrpc: "2.0", id, error: { code: -32602, message: invalid } })
       let output: unknown
       switch (name) {
         case "todos_list":
           output = { todos: this.todos }
           break
         case "todo_draft": {
-          const title = typeof args.title === "string" ? args.title.trim().slice(0, MAX_TITLE_FIELD) : ""
-          const body = typeof args.body === "string" ? args.body.trim().slice(0, MAX_TEXT_FIELD) : ""
+          const title = typeof args.title === "string" ? args.title.trim() : ""
+          const body = typeof args.body === "string" ? args.body : ""
           if (title.length < 3) {
             return json({ jsonrpc: "2.0", id, error: { code: -32602, message: "TODO title must be at least 3 characters" } })
           }
-          const seq = this.nextTodoSeq()
-          const item = {
-            id: `todo-${seq}`,
-            title,
-            body,
-            status: "draft" as const,
-            priority:
-              args.priority === "P0"
-                ? ("P0" as const)
-                : args.priority === "P2"
-                  ? ("P2" as const)
-                  : ("P1" as const),
-            author: actor,
-            visibility: "public" as const,
-            linkedIssue: typeof args.linkedIssue === "number" && Number.isFinite(args.linkedIssue) ? args.linkedIssue : null,
-            createdAt: new Date().toISOString()
-          }
+          const item = this.runAtomic(() => {
+            const seq = this.nextTodoSeq()
+            const item = {
+              id: `todo-${seq}`,
+              title,
+              body,
+              status: "draft" as const,
+              priority:
+                args.priority === "P0"
+                  ? ("P0" as const)
+                  : args.priority === "P2"
+                    ? ("P2" as const)
+                    : ("P1" as const),
+              author: actor,
+              visibility: "public" as const,
+              linkedIssue: typeof args.linkedIssue === "number" && Number.isFinite(args.linkedIssue) ? args.linkedIssue : null,
+              createdAt: new Date().toISOString()
+            }
+            if (this.sql) {
+              this.sql.exec(
+                `INSERT INTO factory_todos (id, seq, data_json) VALUES (?, ?, ?)`,
+                item.id,
+                seq,
+                JSON.stringify(item)
+              )
+            }
+            return item
+          })
           this.todos.unshift(item)
-          if (this.sql) {
-            this.sql.exec(
-              `INSERT OR REPLACE INTO factory_todos (id, seq, data_json) VALUES (?, ?, ?)`,
-              item.id,
-              seq,
-              JSON.stringify(item)
-            )
-          }
           output = { todo: item }
           break
         }
@@ -858,7 +897,7 @@ export class FactoryHubDO {
           break
         case "issue_get": {
           const num = Number(args.number)
-          const found = this.issues.find((i) => i.number === num)
+          const found = this.findIssue(num)
           if (!found) {
             return json({ jsonrpc: "2.0", id, error: { code: -32000, message: `Issue #${String(args.number)} not found` } })
           }
@@ -866,58 +905,60 @@ export class FactoryHubDO {
           break
         }
         case "issue_create": {
-          const title = typeof args.title === "string" ? args.title.trim().slice(0, MAX_TITLE_FIELD) : ""
-          const body = typeof args.body === "string" ? args.body.trim().slice(0, MAX_TEXT_FIELD) : ""
+          const title = typeof args.title === "string" ? args.title.trim() : ""
+          const body = typeof args.body === "string" ? args.body : ""
           if (title.length < 3) {
             return json({ jsonrpc: "2.0", id, error: { code: -32602, message: "Issue title must be at least 3 characters" } })
           }
-          const num = this.nextIssueNumber()
-          const issue = {
-            number: num,
-            title,
-            body,
-            state: "open" as const,
-            triage: "untriaged" as const,
-            author: actor,
-            labels: Array.isArray(args.labels)
-              ? args.labels
-                  .filter((l): l is string => typeof l === "string" && !l.toLowerCase().startsWith("smithers:"))
-                  .map((l) => l.trim().slice(0, 40))
-                  .filter(Boolean)
-                  .slice(0, 10)
-              : [],
-            comments: [],
-            createdAt: new Date().toISOString()
-          }
+          const issue = this.runAtomic(() => {
+            const num = this.nextIssueNumber()
+            const issue = {
+              number: num,
+              title,
+              body,
+              state: "open" as const,
+              triage: "untriaged" as const,
+              author: actor,
+              labels: Array.isArray(args.labels)
+                ? args.labels
+                    .filter((l): l is string => typeof l === "string" && !l.toLowerCase().startsWith("smithers:"))
+                    .map((l) => l.trim())
+                    .filter(Boolean)
+                : [],
+              comments: [],
+              createdAt: new Date().toISOString()
+            }
+            if (this.sql) {
+              this.sql.exec(
+                `INSERT INTO factory_issues (number, data_json) VALUES (?, ?)`,
+                issue.number,
+                JSON.stringify(issue)
+              )
+            }
+            return issue
+          })
           this.issues.unshift(issue)
-          if (this.sql) {
-            this.sql.exec(
-              `INSERT OR REPLACE INTO factory_issues (number, data_json) VALUES (?, ?)`,
-              issue.number,
-              JSON.stringify(issue)
-            )
-          }
           output = { issue }
           break
         }
         case "issue_comment": {
           const num = Number(args.number)
-          const body = typeof args.body === "string" ? args.body.trim().slice(0, MAX_TEXT_FIELD) : ""
-          const found = this.issues.find((i) => i.number === num)
+          const body = typeof args.body === "string" ? args.body : ""
+          if (!body.trim()) {
+            return json({ jsonrpc: "2.0", id, error: { code: -32602, message: "Comment body cannot be empty" } })
+          }
+          const found = this.runAtomic(() => {
+            const issue = this.findIssue(num)
+            if (!issue) return undefined
+            const comment = { author: actor, body, at: new Date().toISOString() }
+            const updated = { ...issue, comments: [...issue.comments, comment] }
+            this.sql?.exec("UPDATE factory_issues SET data_json = ? WHERE number = ?", JSON.stringify(updated), num)
+            return updated
+          })
           if (!found) {
             return json({ jsonrpc: "2.0", id, error: { code: -32000, message: `Issue #${String(args.number)} not found` } })
           }
-          if (!body) {
-            return json({ jsonrpc: "2.0", id, error: { code: -32602, message: "Comment body cannot be empty" } })
-          }
-          found.comments.push({ author: actor, body, at: new Date().toISOString() })
-          if (this.sql) {
-            this.sql.exec(
-              `INSERT OR REPLACE INTO factory_issues (number, data_json) VALUES (?, ?)`,
-              found.number,
-              JSON.stringify(found)
-            )
-          }
+          this.issues = this.issues.map((issue) => issue.number === num ? found : issue)
           output = { issue: found }
           break
         }
@@ -938,7 +979,10 @@ export class FactoryHubDO {
           if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(artName)) {
             return json({ jsonrpc: "2.0", id, error: { code: -32602, message: "Invalid artifact name" } })
           }
-          const content = typeof args.content === "string" ? args.content : ""
+          if (typeof args.content !== "string") {
+            return json({ jsonrpc: "2.0", id, error: { code: -32602, message: "Artifact content must be a string" } })
+          }
+          const content = args.content
           const contentBytes = new TextEncoder().encode(content).byteLength
           if (contentBytes > MAX_DO_ARTIFACT_BYTES) {
             return json({ jsonrpc: "2.0", id, error: { code: -32602, message: `Artifact exceeds ${MAX_DO_ARTIFACT_BYTES} bytes` } })
@@ -957,7 +1001,7 @@ export class FactoryHubDO {
             key: `${namespace}/${artName}`,
             sha256,
             bytes: contentBytes,
-            contentType: typeof args.contentType === "string" ? args.contentType.slice(0, 120) : "text/plain",
+            contentType: typeof args.contentType === "string" ? args.contentType : "text/plain",
             visibility: args.visibility === "private" ? ("private" as const) : ("public" as const),
             trustTier: canWriteTrusted ? trustTier : ("untrusted:community" as const),
             trusted: canWriteTrusted,
@@ -965,93 +1009,96 @@ export class FactoryHubDO {
             commitSha: FACTORY_SNAPSHOT.commitSha,
             createdAt: new Date().toISOString()
           }
-          this.artifacts = [meta, ...this.artifacts.filter((a) => a.key !== meta.key)]
-          if (!canWriteTrusted) {
-            // Enforce strict cumulative count & byte cap on untrusted community artifacts in DO SQLite.
-            const untrusted = this.artifacts.filter((a) => !a.trusted)
-            let runningBytes = 0
-            const evictKeys: string[] = []
-            for (let idx = 0; idx < untrusted.length; idx++) {
-              const item = untrusted[idx]!
-              if (idx >= MAX_DO_UNTRUSTED_ARTIFACTS || runningBytes + item.bytes > MAX_DO_UNTRUSTED_TOTAL_BYTES) {
-                evictKeys.push(item.key)
-              } else {
-                runningBytes += item.bytes
-              }
-            }
-            if (evictKeys.length > 0) {
-              const evictSet = new Set(evictKeys)
-              this.artifacts = this.artifacts.filter((a) => !evictSet.has(a.key))
-              for (const k of evictKeys) {
-                this.artifactBlobs.delete(k)
-                if (this.sql) {
-                  this.sql.exec(`DELETE FROM factory_artifacts WHERE key = ?`, k)
+          const evicted = this.runAtomic(() => {
+            const keys = new Set<string>()
+            if (!canWriteTrusted) {
+              // The list cache can omit old community rows after a restart.
+              const previous: typeof this.artifacts = this.sql
+                ? this.sql.exec(`SELECT meta_json FROM factory_artifacts
+                    WHERE key LIKE 'untrusted/%' AND key != ? ORDER BY created_at DESC, rowid DESC`, meta.key)
+                    .toArray().map((row) => JSON.parse(String(row.meta_json)))
+                : this.artifacts.filter((a) => !a.trusted && a.key !== meta.key)
+              let bytes = meta.bytes
+              let count = 1
+              for (const entry of previous) {
+                if (count >= MAX_DO_UNTRUSTED_ARTIFACTS || bytes + entry.bytes > MAX_DO_UNTRUSTED_TOTAL_BYTES) {
+                  keys.add(entry.key)
+                } else {
+                  bytes += entry.bytes
+                  count++
                 }
               }
             }
-          }
-          if (this.sql) {
-            this.sql.exec(
+            this.sql?.exec(
               `INSERT OR REPLACE INTO factory_artifacts (key, created_at, meta_json, content) VALUES (?, ?, ?, ?)`,
-              meta.key,
-              meta.createdAt,
-              JSON.stringify(meta),
-              content
+              meta.key, meta.createdAt, JSON.stringify(meta), content
             )
-          } else {
-            this.artifactBlobs.set(meta.key, content)
-          }
+            for (const key of keys) this.sql?.exec("DELETE FROM factory_artifacts WHERE key = ?", key)
+            return keys
+          })
+          for (const key of evicted) this.artifactBlobs.delete(key)
+          if (!this.sql) this.artifactBlobs.set(meta.key, content)
+          this.artifacts = [meta, ...this.artifacts.filter((a) => a.key !== meta.key && !evicted.has(a.key))]
+          if (this.sql) this.artifacts.length = Math.min(this.artifacts.length, MAX_DO_HYDRATE_ROWS)
           output = { artifact: meta }
           break
         }
-        case "cache_stats":
+        case "cache_stats": {
+          const counts = this.sql?.exec(`SELECT COUNT(*) AS total,
+            COUNT(CASE WHEN key LIKE 'untrusted/%' THEN 1 END) AS community FROM factory_artifacts`).toArray()[0]
+          const untrustedArtifacts = counts ? Number(counts.community) : this.artifacts.filter((a) => !a.trusted).length
           output = {
             stats: {
               ...FACTORY_SNAPSHOT.storeStats,
-              trustedArtifacts: this.artifacts.filter((a) => a.trusted).length,
-              untrustedArtifacts: this.artifacts.filter((a) => !a.trusted).length
-            }
+              trustedArtifacts: Number(counts?.total ?? this.artifacts.length) - untrustedArtifacts,
+              untrustedArtifacts
+            },
+            sources: { artifactCounts: "live", cacheObjectsAndBytes: "build snapshot" }
           }
           break
+        }
         case "pulls_list":
           output = { pulls: this.pulls }
           break
         case "pull_draft": {
-          const title = typeof args.title === "string" ? args.title.trim().slice(0, MAX_TITLE_FIELD) : ""
-          const body = typeof args.body === "string" ? args.body.trim().slice(0, MAX_TEXT_FIELD) : ""
-          const branch = typeof args.branch === "string" ? args.branch.trim().slice(0, 120) : ""
+          const title = typeof args.title === "string" ? args.title.trim() : ""
+          const body = typeof args.body === "string" ? args.body : ""
+          const branch = typeof args.branch === "string" ? args.branch.trim() : ""
           if (title.length < 3 || !branch) {
             return json({ jsonrpc: "2.0", id, error: { code: -32602, message: "PR title and branch are required" } })
           }
-          const num = this.nextPrNumber()
-          const pr = {
-            number: num,
-            title,
-            body,
-            branch,
-            baseBranch: typeof args.baseBranch === "string" ? args.baseBranch.trim().slice(0, 80) : "main",
-            headCommitSha: FACTORY_SNAPSHOT.commitSha,
-            author: actor,
-            authorContributions: trusted ? 10 : 1,
-            state: "open" as const,
-            changesetIds: Array.isArray(args.changesetIds)
-              ? args.changesetIds.filter((c): c is string => typeof c === "string").slice(0, 20)
-              : [],
-            trustTier,
-            auditScore: 0,
-            gateSatisfied: false,
-            gateReceipt: null,
-            mirrorSyncedToGithub: true,
-            createdAt: new Date().toISOString()
-          }
+          const pr = this.runAtomic(() => {
+            const num = this.nextPrNumber()
+            const pr = {
+              number: num,
+              title,
+              body,
+              branch,
+              baseBranch: typeof args.baseBranch === "string" ? args.baseBranch.trim() : "main",
+              headCommitSha: FACTORY_SNAPSHOT.commitSha,
+              author: actor,
+              authorContributions: trusted ? 10 : 1,
+              state: "open" as const,
+              changesetIds: Array.isArray(args.changesetIds)
+                ? args.changesetIds.filter((c): c is string => typeof c === "string")
+                : [],
+              trustTier,
+              auditScore: 0,
+              gateSatisfied: false,
+              gateReceipt: null,
+              mirrorSyncedToGithub: true,
+              createdAt: new Date().toISOString()
+            }
+            if (this.sql) {
+              this.sql.exec(
+                `INSERT INTO factory_pulls (number, data_json) VALUES (?, ?)`,
+                pr.number,
+                JSON.stringify(pr)
+              )
+            }
+            return pr
+          })
           this.pulls.unshift(pr)
-          if (this.sql) {
-            this.sql.exec(
-              `INSERT OR REPLACE INTO factory_pulls (number, data_json) VALUES (?, ?)`,
-              pr.number,
-              JSON.stringify(pr)
-            )
-          }
           output = { pull: pr }
           break
         }
@@ -1059,47 +1106,60 @@ export class FactoryHubDO {
           output = { changesets: this.changesets }
           break
         case "changeset_propose": {
-          const title = typeof args.title === "string" ? args.title.trim().slice(0, MAX_TITLE_FIELD) : ""
-          const branch = typeof args.branch === "string" ? args.branch.trim().slice(0, 120) : ""
-          const diffSummary = typeof args.diffSummary === "string" ? args.diffSummary.trim().slice(0, MAX_TEXT_FIELD) : ""
+          const title = typeof args.title === "string" ? args.title.trim() : ""
+          const branch = typeof args.branch === "string" ? args.branch.trim() : ""
+          const diffSummary = typeof args.diffSummary === "string" ? args.diffSummary : ""
           if (title.length < 3 || !branch) {
             return json({ jsonrpc: "2.0", id, error: { code: -32602, message: "Changeset title and branch are required" } })
           }
-          const pos = this.nextStackPosition()
-          const cs = {
-            id: `cs-${String(pos).padStart(2, "0")}`,
-            stackPosition: pos,
-            parentId:
-              typeof args.parentId === "string"
-                ? args.parentId
-                : this.changesets[this.changesets.length - 1]?.id ?? null,
-            branch,
-            title,
-            commitSha: FACTORY_SNAPSHOT.commitSha,
-            author: actor,
-            trustTier,
-            auditScore: 0,
-            gateSatisfied: false,
-            gateReceipt: null,
-            state: "draft" as const,
-            diffSummary,
-            updatedAt: new Date().toISOString()
+          const proposed = this.runAtomic(() => {
+            const tip = this.stackTip()
+            const parentId = tip?.id ?? null
+            if (args.parentId !== undefined && args.parentId !== parentId) return null
+            const pos = (tip?.stackPosition ?? 0) + 1
+            const cs = {
+              id: `cs-${String(pos).padStart(2, "0")}`,
+              stackPosition: pos,
+              parentId,
+              branch,
+              title,
+              commitSha: FACTORY_SNAPSHOT.commitSha,
+              author: actor,
+              trustTier,
+              auditScore: 0,
+              gateSatisfied: false,
+              gateReceipt: null,
+              state: "draft" as const,
+              diffSummary,
+              updatedAt: new Date().toISOString()
+            }
+            if (this.sql) {
+              // A plain INSERT: a proposal must never replace a stored changeset.
+              this.sql.exec(
+                `INSERT INTO factory_changesets (id, stack_position, data_json) VALUES (?, ?, ?)`,
+                cs.id,
+                cs.stackPosition,
+                JSON.stringify(cs)
+              )
+            }
+            const stack = this.sql && tip?.id !== this.changesets.at(-1)?.id
+              ? this.sql.exec("SELECT data_json FROM factory_changesets ORDER BY stack_position DESC LIMIT ?", MAX_DO_HYDRATE_ROWS)
+                  .toArray().reverse().map((row) => JSON.parse(String(row.data_json)))
+              : [...this.changesets, cs]
+            return { cs, stack }
+          })
+          if (!proposed) {
+            return json({ jsonrpc: "2.0", id, error: { code: -32602, message: "Changeset parent must be the current stack tip" } })
           }
-          if (this.sql) {
-            // A plain INSERT: a proposal must never replace a stored changeset.
-            this.sql.exec(
-              `INSERT INTO factory_changesets (id, stack_position, data_json) VALUES (?, ?, ?)`,
-              cs.id,
-              cs.stackPosition,
-              JSON.stringify(cs)
-            )
-          }
-          this.changesets.push(cs)
-          output = { changeset: cs }
+          this.changesets = proposed.stack
+          output = { changeset: proposed.cs }
           break
         }
         case "audit_run":
-          output = { report: FACTORY_SNAPSHOT.untrustedAudit }
+          if (args.storeArtifacts !== undefined && args.storeArtifacts !== false) {
+            return json({ jsonrpc: "2.0", id, error: { code: -32602, message: "Snapshot audits do not support storeArtifacts" } })
+          }
+          output = { report: FACTORY_SNAPSHOT.untrustedAudit, stored: null }
           break
         case "wiki_search": {
           const q = typeof args.query === "string" ? args.query.trim().toLowerCase() : ""
@@ -1124,7 +1184,11 @@ export class FactoryHubDO {
           break
         }
         case "mythical_history_outline":
-          output = { snapshot: FACTORY_SNAPSHOT.history, manifest: FACTORY_SNAPSHOT.historyManifest }
+          output = {
+            snapshot: FACTORY_SNAPSHOT.history,
+            matches: typeof args.query === "string" && args.query ? searchHistory(FACTORY_SNAPSHOT.history.commits, args.query) : undefined,
+            manifest: FACTORY_SNAPSHOT.historyManifest
+          }
           break
         case "trust_policy_explain":
           output = {
