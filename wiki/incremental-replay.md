@@ -14,7 +14,7 @@ flowchart LR
   D --> E["5. Verify 0 Mismatches + Speedup Report"]
 ```
 
-Before adopting Smithers CI, a team can inspect its existing workflows with `bunx smithers-ci inventory` and run content-addressed incremental replay with `bunx smithers-ci replay` (`bun run replay` or `bun run replay:untrusted` in this repository) without mutating source files. Smithers CI audits workflow trigger isolation, computes deterministic action keys, compares cached verdicts against clean execution, and reports cache hit rates, wall time, and mismatch counts.
+Before adopting Smithers CI, a team can inspect its existing workflows with `bunx smithers-ci inventory` and run content-addressed incremental replay with `bunx smithers-ci replay` (`bun run replay` or `bun run replay:untrusted` in this repository) without mutating source files. The replay command simulates cache reuse for a fixed set of example targets. It hashes files and compares cached payloads with the expected model outputs. Its timings are estimates. JSON output identifies the simulation and counts comparisons. A cold run can exit successfully with zero comparisons. To measure CI parity and speed, execute the actual baseline and candidate suites on the same inputs and compare test names, outcomes and elapsed times.
 
 ## Measured Real-World Proof
 

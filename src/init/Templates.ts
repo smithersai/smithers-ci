@@ -304,7 +304,7 @@ function renderVerifyFlow(targetSpeedupFactor: number): string {
   return `---
 id: ci-verify
 title: Continuous Speedup & Review-Gate Verification
-summary: Verify 0-mismatch incremental replay, untrusted PR workflow safety, Lighthouse backpressure audit scores, and initialized skill/workflow freshness.
+summary: Verify measured CI parity, untrusted PR workflow safety, Lighthouse backpressure audit scores, and initialized skill/workflow freshness.
 ---
 
 ${GENERATED_MARKDOWN_HEADER}
@@ -315,7 +315,7 @@ Run this flow on pull requests and merges to ensure CI never regresses in speed,
 
 1. Run \`smithers-ci init --check\` to verify skills, workflows, and \`.smithers/ci-acceleration.json\` have not drifted.
 2. Run \`smithers-ci inventory\` to enforce zero untrusted PR secret exposure and \`persist-credentials: false\` on every job.
-3. Run \`smithers-ci replay\` to verify 0 mismatches and track warm-cache speedup against the ${goal} goal.
+3. Run \`smithers-ci replay\` to simulate cache reuse. Run the real baseline and candidate suites on identical inputs. Compare test names, outcomes and elapsed times before reporting parity or progress toward the ${goal} goal.
 4. Run \`smithers-ci audit\` (untrusted preview on community PRs, trusted sandbox on maintainer/merge gates) to verify Lighthouse backpressure scores.
 5. Never approve or merge as an agent. People review and merge.
 `

@@ -50,7 +50,7 @@ const missed = (report: IncrementalReplayReport | null) => report?.targets.filte
 
 it("reuses a published cache across CLI processes, reruns edited inputs, and recovers from bad entries", () => {
   const published = publish()
-  const warm = { status: 0, report: { cacheMisses: 0, mismatches: 0, replayDigest: published.replayDigest } }
+  const warm = { status: 0, report: { mode: "simulation", comparisons: published.totalTargets, cacheMisses: 0, mismatches: 0, replayDigest: published.replayDigest } }
   expect(replay()).toMatchObject(warm)
 
   writeFileSync(join(repo, "wiki/index.md"), "edited\n")
@@ -80,4 +80,19 @@ it("reuses a published cache across CLI processes, reruns edited inputs, and rec
   expect(missed(replay().report)).toEqual(["wiki-graph"])
   expect(missed(publish())).toEqual(["wiki-graph"])
   expect(replay()).toMatchObject(warm)
+})
+
+it("labels a cold simulation without comparisons in both CLI formats", () => {
+  rmSync(join(repo, "wiki"), { recursive: true })
+  const cold = replay()
+  expect(cold.status, cold.stderr).toBe(0)
+  expect(cold.report).toMatchObject({ mode: "simulation", comparisons: 0, cacheHits: 0 })
+  const text = spawnSync(process.execPath, ["--experimental-strip-types", CLI_ENTRY, "replay"], {
+    cwd: repo, encoding: "utf8", timeout: 15_000
+  })
+  expect(text.status, text.stderr).toBe(0)
+  expect(text.stdout).toContain("Simulation only")
+  expect(text.stdout).toContain("No cached results compared")
+  expect(text.stdout).not.toContain("Mismatches: 0")
+  expect(text.stdout).not.toContain("faster")
 })

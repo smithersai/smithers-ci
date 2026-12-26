@@ -308,12 +308,17 @@ export function runIncrementalReplay(options: {
 }
 
 export function formatReplayReport(report: IncrementalReplayReport): string {
+  const comparisons = report.targets.filter((target) => target.parityChecked).length
   const lines = [
     `Smithers CI Incremental Replay (${report.provenanceBadge})`,
+    "Simulation only. No build or test commands ran.",
     `Repository: ${report.repository} @ ${/^[0-9a-f]{40}$/i.test(report.commitSha) ? report.commitSha.slice(0, 12) : report.commitSha}`,
     `Object Store: ${report.objectStoreEndpoint}`,
-    `Targets: ${report.totalTargets} | Cache Hits: ${report.cacheHits}/${report.totalTargets} (${Math.round(report.hitRate * 100)}%) | Mismatches: ${report.mismatches}`,
-    `Timing: cold ${(report.coldBaselineMs / 1000).toFixed(2)}s vs replay ${(report.observedMs / 1000).toFixed(2)}s (${report.speedupFactor}x faster)`,
+    `Targets: ${report.totalTargets} | Cache Hits: ${report.cacheHits}/${report.totalTargets} (${Math.round(report.hitRate * 100)}%)`,
+    comparisons === 0
+      ? "No cached results compared"
+      : `Cached results compared: ${comparisons} | Mismatches: ${report.mismatches}`,
+    `Simulated timing: cold ${(report.coldBaselineMs / 1000).toFixed(2)}s vs replay ${(report.observedMs / 1000).toFixed(2)}s (${report.speedupFactor}x ratio)`,
     `Cache Writes: ${report.cacheWritesPerformed} written, ${report.cacheWritesBlocked} blocked by trust policy`,
     ""
   ]

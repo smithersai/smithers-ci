@@ -116,7 +116,7 @@ export async function runCli(
         "                    [--tests-passed <n>] [--tests-failed <n>] [--tests-duration-ms <ms>] [--unmeasured]",
         "                                                     Run Lighthouse backpressure audit (defaults to untrusted:community)",
         "  smithers-ci replay [--trust untrusted:community] [--trust-receipt <file>] [--json]",
-        "                                                     Run content-addressed incremental replay against shared cache",
+        "                                                     Simulate cache reuse without executing builds or tests",
         "  smithers-ci inventory [--json]                     Inventory GitHub workflows and audit PR secret isolation",
         "  smithers-ci auth mint [--subject <id>] [--tier <tier>] [--scopes <csv>] [--ttl <seconds>] [--out <file>]",
         "  smithers-ci wiki check                             Verify Obsidian wiki links and diagrams",
@@ -238,7 +238,8 @@ export async function runCli(
     const store = new SharedObjectStore({ rootDir: join(repoRoot, ".smithers", "object-store") })
     const report = runIncrementalReplay({ repoRoot, store, execution: trust.execution })
     if (argv.includes("--json")) {
-      console.log(JSON.stringify(report, null, 2))
+      const comparisons = report.targets.filter((target) => target.parityChecked).length
+      console.log(JSON.stringify({ ...report, mode: "simulation", comparisons }, null, 2))
     } else {
       console.log(formatReplayReport(report))
     }

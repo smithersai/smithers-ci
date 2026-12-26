@@ -990,7 +990,7 @@ export function formatInitReport(result: InitExecutionResult): string {
       goal +
       " speedup.",
     "  2. Run the ci-review-gates workflow (.smithers/flows/ci-review-gates/flow.mdx) to convert recurring PR review issues into fast cached gates.",
-    "  3. Run `smithers-ci inventory`, `smithers-ci replay`, and `smithers-ci audit` to verify 0 mismatches and track Lighthouse scores."
+    "  3. Run `smithers-ci inventory`, `smithers-ci replay`, and `smithers-ci audit`. Replay simulates cache reuse. Verify parity with real baseline and candidate runs."
   )
 
   return lines.join("\n")
