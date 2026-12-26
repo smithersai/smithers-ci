@@ -164,9 +164,9 @@ const DIAGRAMS: Readonly<Record<string, DiagramSpec>> = {
     nodes: [
       { x: 16, y: 50, w: 150, h: 64, label: "Smithers Cloud", sub: "Person merges main", tone: "accent" },
       { x: 196, y: 50, w: 156, h: 64, label: "GitHub Mirror", sub: "push -> main / v*", tone: "neutral" },
-      { x: 382, y: 50, w: 164, h: 64, label: "Trusted Audit Gate", sub: "Lighthouse >= 90", tone: "pass" },
-      { x: 576, y: 18, w: 168, h: 52, label: "Cloudflare Deploy", sub: "UI + Wiki + MCP", tone: "info" },
-      { x: 576, y: 92, w: 168, h: 52, label: "npm + GH Release", sub: "Provenance tarballs", tone: "pass" }
+      { x: 382, y: 50, w: 164, h: 64, label: "Full checks", sub: "Audit preview", tone: "info" },
+      { x: 576, y: 18, w: 168, h: 52, label: "Optional deploy", sub: "Cloudflare Worker", tone: "info" },
+      { x: 576, y: 92, w: 168, h: 52, label: "GitHub demo release", sub: "Reports + history", tone: "pass" }
     ],
     edges: [
       { from: [166, 82], to: [194, 82] },

@@ -18,7 +18,7 @@ import {
   ROOT_INPUT_TRACING_TABLE,
   verifyExecutionTrust
 } from "../src/trust/ExecutionTrust.ts"
-import { loadWikiGraph } from "../src/wiki/WikiEngine.ts"
+import { generateLlmsTxt, loadWikiGraph } from "../src/wiki/WikiEngine.ts"
 
 const repoRoot = resolve(process.cwd())
 const checkout = resolveCheckoutIdentity(repoRoot)
@@ -56,16 +56,10 @@ let storeStats: ReturnType<SharedObjectStore["stats"]>
 let artifacts: ReturnType<SharedObjectStore["listArtifacts"]>
 try {
   const store = new SharedObjectStore({ rootDir: scratchStoreDir })
-  store.putArtifact("lighthouse-audit.json", `${JSON.stringify(audit, null, 2)}\n`, {
-    contentType: "application/json",
-    visibility: "public",
-    execution: untrustedExec
-  })
-  store.putArtifact("lighthouse-audit.html", renderLighthouseHtml(audit), {
-    contentType: "text/html; charset=utf-8",
-    visibility: "public",
-    execution: untrustedExec
-  })
+  store.putArtifacts([
+    { name: "lighthouse-audit.json", data: `${JSON.stringify(audit, null, 2)}\n`, contentType: "application/json" },
+    { name: "lighthouse-audit.html", data: renderLighthouseHtml(audit), contentType: "text/html; charset=utf-8" }
+  ], untrustedExec)
   storeStats = {
     ...store.stats(),
     localRoot: ".smithers/object-store"
@@ -174,9 +168,7 @@ const publicDir = join(repoRoot, "app", "public")
 mkdirSync(publicDir, { recursive: true })
 writeFileSync(join(publicDir, "lighthouse-audit.html"), renderLighthouseHtml(audit), "utf8")
 writeFileSync(join(publicDir, "lighthouse-audit.json"), `${JSON.stringify(audit, null, 2)}\n`, "utf8")
-if (existsSync(join(repoRoot, "wiki", "llms.txt"))) {
-  writeFileSync(join(publicDir, "llms.txt"), readFileSync(join(repoRoot, "wiki", "llms.txt"), "utf8"), "utf8")
-}
+writeFileSync(join(publicDir, "llms.txt"), generateLlmsTxt(wiki), "utf8")
 
 console.log(
   `Generated Factory UI snapshot (${audit.policy.provenanceBadge}): ${checkout.repository} @ ${checkout.commitSha}, overall ${audit.overallScore}/100, ${wiki.pages.length} wiki pages, ${historySeq.snapshot().commits.length} mythical commits`

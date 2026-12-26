@@ -29,7 +29,10 @@ export function inspectTsconfig(root: string) {
   const path = join(root, "tsconfig.json")
   try {
     const options = readOptions(path, new Set())
-    const flag = (key: string) => typeof options[key] === "boolean" ? options[key] : null
+    const flag = (key: string) => {
+      const value = options[key]
+      return typeof value === "boolean" ? value : null
+    }
     return { exists: true, strict: flag("strict"), noUncheckedIndexedAccess: flag("noUncheckedIndexedAccess") }
   } catch {
     return { exists: existsSync(path), strict: null, noUncheckedIndexedAccess: null }

@@ -90,6 +90,16 @@ describe("WorkflowInventory", () => {
     expect(inv.workflows[0]?.securityFindings.some((f) => f.includes("NPM_TOKEN"))).toBe(true)
   })
 
+  it("reads a flush-left trigger list and stops at the next top-level key", () => {
+    const repo = makeTempRepo()
+    const dir = join(repo, ".github", "workflows")
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, "triggers.yml"), [
+      '"on": # events', "- 'pull_request' # reviewed", "- push", "jobs:", "  ci:", "    steps:", "      - run: echo ok"
+    ].join("\n"))
+    expect(inventoryGithubWorkflows(repo).workflows[0]?.triggers).toEqual(["pull_request", "push"])
+  })
+
   it("parses quoted inline trigger arrays and pull_request_target workflows", () => {
     const dir = makeTempRepo()
     const wfDir = join(dir, ".github", "workflows")

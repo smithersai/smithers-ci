@@ -92,7 +92,7 @@ function MarkdownBlocks({
 
     if (line.startsWith("# ")) {
       blocks.push(
-        <h2 key={key++} style={{ margin: "0 0 0.65rem", fontSize: "1.4rem", letterSpacing: "-0.02em" }}>
+        <h2 key={key++} id={wikiLink(`#${line.slice(2)}`).anchor} style={{ margin: "0 0 0.65rem", fontSize: "1.4rem", letterSpacing: "-0.02em" }}>
           {line.slice(2)}
         </h2>
       )
@@ -105,6 +105,11 @@ function MarkdownBlocks({
           {line.slice(3)}
         </h3>
       )
+      i += 1
+      continue
+    }
+    if (line.startsWith("### ")) {
+      blocks.push(<h4 key={key++} id={wikiLink(`#${line.slice(4)}`).anchor}>{line.slice(4)}</h4>)
       i += 1
       continue
     }

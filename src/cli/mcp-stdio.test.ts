@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process"
-import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { PassThrough } from "node:stream"
@@ -61,6 +61,27 @@ describe("Local Stdio MCP Server (`smithers-ci mcp`) & Skill Sync", () => {
     expect(tools.some((t) => t.name === "ci_init_plan")).toBe(true)
     expect((responses[3]!.result as { structuredContent: { plan: unknown } }).structuredContent.plan).toBeTruthy()
     expect((responses[4]!.error as { code: number }).code).toBe(-32003)
+
+    const root = workspace()
+    mkdirSync(join(root, "wiki"))
+    writeFileSync(join(root, "wiki/index.md"), "# Fixture\n")
+    const examples: Record<string, Record<string, unknown>> = {
+      repo_read_file: { path: "wiki/index.md" }, issue_get: { number: 1 }, wiki_read: { slug: "index" }
+    }
+    const stream = new PassThrough()
+    const replies = new PassThrough()
+    let text = ""
+    replies.on("data", (buf) => { text += buf.toString() })
+    const reading = runMcpStdioServer({ repoRoot: root, input: stream, output: replies })
+    for (const { name } of tools) {
+      stream.write(JSON.stringify({ jsonrpc: "2.0", id: name, method: "tools/call",
+        params: { name, arguments: examples[name] ?? {} } }) + "\n")
+    }
+    stream.end()
+    await reading
+    const records = text.trim().split("\n").map((line) => JSON.parse(line))
+    expect(records).toHaveLength(tools.length)
+    for (const record of records) expect(record, record.id).toHaveProperty("result.structuredContent")
   })
 
   it("supports Content-Length framing and CLI invocation `smithers-ci mcp`", () => {

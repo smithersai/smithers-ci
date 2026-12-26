@@ -109,7 +109,7 @@ export async function runCli(
         "smithers-ci: Fast kernel-recorded CI, Lighthouse backpressure audits, Cloud MCP, Wiki, and Mythical History",
         "",
         "Commands:",
-        "  smithers-ci init [--dry-run] [--check] [--print] [--force] [--json]",
+        "  smithers-ci init [--dry-run | --check | --print] [--force] [--json]",
         "                   [--agents agents|claude|codex|all] [--target-speedup <n>]",
         "                                                     Initialize 10x+ CI acceleration skills, workflows, and review-gate plan",
         "  smithers-ci audit [--trust untrusted:community] [--trust-receipt <file>] [--out <dir>]",

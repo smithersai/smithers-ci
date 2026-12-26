@@ -86,7 +86,7 @@ export function inventoryGithubWorkflows(repoRoot: string): RepositoryWorkflowIn
   for (const file of files) {
     const raw = readFileSync(join(workflowsDir, file), "utf8")
     const lines = raw.split(/\r?\n/).map((line) =>
-      line.replace(/^( *)["']([\w-]+)["']\s*:/, "$1$2:").replace(/\s+#.*$/, "")
+      line.replace(/^( *)["']([\w-]+)["']\s*:/, "$1$2:").replace(/^(\s*[\w-]+:)\s+#.*$/, "$1")
     )
     const nameMatch = raw.match(/^name:\s*(.+)$/m)
     const workflowName = nameMatch ? nameMatch[1]!.trim().replace(/^["']|["']$/g, "") : file
@@ -117,7 +117,7 @@ export function inventoryGithubWorkflows(repoRoot: string): RepositoryWorkflowIn
         continue
       }
       if (inOn) {
-        if (/^\S/.test(line) && !line.startsWith("#")) {
+        if (/^[^\s#-]/.test(line)) {
           inOn = false
           continue
         }
@@ -125,7 +125,8 @@ export function inventoryGithubWorkflows(repoRoot: string): RepositoryWorkflowIn
         const indent = line.length - line.trimStart().length
         triggerIndent ??= indent
         if (indent !== triggerIndent) continue
-        const matched = line.trim().match(/^([a-z_]+):/)?.[1] ?? line.trim().match(/^-\s+["']?([a-z_]+)["']?$/)?.[1]
+        const token = line.replace(/\s+#.*$/, "").trim()
+        const matched = token.match(/^([a-z_]+):/)?.[1] ?? token.match(/^-\s+["']?([a-z_]+)["']?$/)?.[1]
         if (matched) addTrigger(matched)
       }
     }

@@ -2,6 +2,7 @@ import { isValidElement, type ReactNode } from "react"
 import { afterEach, expect, it, vi } from "vitest"
 import { FactoryBoardView } from "../app/src/components/FactoryBoardView.tsx"
 import { McpAuthConsole } from "../app/src/components/McpAuthConsole.tsx"
+import { MythicalHistoryView } from "../app/src/components/MythicalHistoryView.tsx"
 import { LighthouseAuditView } from "../app/src/components/LighthouseAuditView.tsx"
 import { UI_SNAPSHOT as snapshot } from "../app/src/data/generatedSnapshot.ts"
 
@@ -19,6 +20,7 @@ vi.mock("react", async (load) => {
   }
   return {
     ...react, useState,
+    useMemo: (compute: () => unknown) => compute(),
     useRef: (value: unknown) => useState({ current: value })[0],
     useEffect: (effect: () => void) => {
       const [mounted, mark] = useState(false) as [boolean, (value: boolean) => void]
@@ -43,9 +45,10 @@ function find(node: ReactNode, tag: string): ElementProps[] {
   return [...(node.type === tag ? [node.props] : []), ...find(node.props.children, tag)]
 }
 
-function render(view: "board" | "console" | "audit" = "board", preview = false) {
+function render(view: "board" | "console" | "audit" | "history" = "board", preview = false) {
   hooks.index = 0
   if (view === "audit") return LighthouseAuditView({ snapshot })
+  if (view === "history") return MythicalHistoryView({ snapshot })
   const props = { snapshot, role: "maintainer" as const, preview }
   return view === "board" ? FactoryBoardView(props) : McpAuthConsole(props)
 }
@@ -85,7 +88,7 @@ it("keeps a confirmed draft through delayed hydration and preserves newer edits"
   let finish!: (res: Response) => void
   const pending = new Promise<Response>((resolve) => { finish = resolve })
   const request = vi.fn().mockReturnValueOnce(pending).mockResolvedValueOnce(Response.json(token))
-    .mockResolvedValueOnce(Response.json(lease)).mockImplementationOnce((_url, init) => {
+    .mockResolvedValueOnce(Response.json(lease)).mockImplementationOnce((_url: string, init: { body: string }) => {
       const rpc = JSON.parse(init.body)
       const todo = { ...snapshot.todos[0], ...rpc.params.arguments, id: "todo-999", author: "fixture" }
       return Response.json({ jsonrpc: "2.0", id: rpc.id, result: { structuredContent: { todo } } })
@@ -124,4 +127,24 @@ it("collapses a default-open warning on the first click", () => {
   expect(index).toBeGreaterThanOrEqual(0)
   buttons()[index]!.onClick!()
   expect(buttons()[index]!["aria-expanded"]).toBe(false)
+})
+
+it("keeps explicit preview writes local and labels them as simulations", async () => {
+  const request = vi.fn()
+  vi.stubGlobal("fetch", request)
+  const board = () => render("board", true)
+  find(board(), "input")[0]!.onChange!({ target: { value: "preview entry" } })
+  await find(board(), "form")[0]!.onSubmit!(submit)
+  expect(request).not.toHaveBeenCalled()
+  expect(find(board(), "strong").some((el) => el.children === "preview entry")).toBe(true)
+  expect(find(board(), "span").some((el) => String(el.children).includes("was not saved"))).toBe(true)
+})
+
+it("finds each seeded history entry by the displayed lane", () => {
+  const entries = snapshot.history.commits.filter((commit) => commit.lane)
+  expect(entries.length).toBeGreaterThan(0)
+  for (const entry of entries) {
+    find(render("history"), "input")[0]!.onChange!({ target: { value: entry.lane! } })
+    expect(find(render("history"), "strong").some((el) => el.children === entry.title)).toBe(true)
+  }
 })

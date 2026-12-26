@@ -267,7 +267,7 @@
         "tsconfig.json strict=true, noUncheckedIndexedAccess=true."
       ],
       "estimatedCachedCost": "< 2s (0ms on unaffected packages)",
-      "falsePositiveGuard": "Enforced by the repository's own compiler configuration with exact file and line diagnostics."
+      "falsePositiveGuard": "Use the repository's compiler configuration and require diagnostics with exact file and line numbers."
     },
     {
       "id": "circular-dependencies-and-monolith-drift",

@@ -24,9 +24,9 @@ Keep this loopback server running and use the printed exchange URL. Keep bootstr
 
 Merging on Smithers Cloud pushes to GitHub `main`, which triggers `.github/workflows/smithers-mirror-release.yml`:
 
-1. Runs `bun run full-check` with trusted cache credentials.
-2. Uploads the Lighthouse Backpressure Audit report to GitHub Actions and the shared object store.
-3. Builds and deploys the personalized Factory UI, Obsidian wiki, and Cloud MCP Worker to Cloudflare.
-4. Attaches the simulator audit and history to a GitHub Release for a `v*` tag.
+1. Runs `bun run full-check` and reports the audit preview. A successful job can still show an unsatisfied gate.
+2. Stages the audit reports, history manifest, UI and package for GitHub Actions artifact upload.
+3. Deploys the Factory UI, wiki and MCP Worker when the Cloudflare job is enabled and configured.
+4. Uses the simulator audit and history for a GitHub demo release on a `v*` tag.
 
 Keep this package private. Only [the monorepo release flow](https://github.com/smithersai/smithers/actions/workflows/release.yml) publishes `smithers-ci` to npm.

@@ -81,7 +81,9 @@ export function loadWikiGraph(wikiDir: string): WikiGraph {
     const owner = meta.owner ?? "smithers-ci"
     const sha256 = createHash("sha256").update(raw, "utf8").digest("hex")
     const firstBlock = body.trimStart().replace(/^# [^\n]*\n\s*/, "")
-    const hasDiagram = /^(?:```(?:mermaid|text)[ \t]*\n(?=\s*\S)[\s\S]+?\n```(?:\n|$)|<svg\b[^>]*>[\s\S]*?<\/svg>)/.test(firstBlock)
+    const diagram = /^```(?:mermaid|text)[ \t]*\n([\s\S]*?)^```[ \t]*$/m.exec(firstBlock)
+    const hasDiagram = (diagram?.index === 0 && !!diagram[1]?.trim()) ||
+      /^<svg\b[^>]*>[\s\S]*?<\/svg>/.test(firstBlock)
 
     const linksOut = Array.from(
       new Set(

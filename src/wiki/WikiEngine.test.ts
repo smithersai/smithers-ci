@@ -42,8 +42,9 @@ it("shares CRLF frontmatter, diagram-first checks, source fallback and anchored 
     "---", "title: Fresh", "---", "# Page", "", "```text", "Left -> Right", "```", "See [[next#More Info|alias]]."
   ].join("\r\n"))
   writeFileSync(join(dir, "next.md"), "# Next\nAn introduction.\n```text\nLate\n```\n## More Info")
+  writeFileSync(join(dir, "zero.md"), "```text\n   \n```\n\n```text\nLater\n```")
   const wiki = loadWikiGraph(dir)
-  expect(wiki.pagesWithoutDiagrams).toEqual(["next"])
+  expect(wiki.pagesWithoutDiagrams).toEqual(["next", "zero"])
   expect(wiki.pages[0]).toMatchObject({ title: "Fresh", linksOut: ["next"] })
   expect(wikiLink("next#More Info|alias")).toEqual({ slug: "next", anchor: "more-info", label: "alias" })
   const html = renderToStaticMarkup(createElement(WikiView, { snapshot: { wiki } as UiFactorySnapshot, selectedSlug: "new" }))

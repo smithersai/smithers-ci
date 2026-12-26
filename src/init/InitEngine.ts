@@ -596,7 +596,7 @@ function buildReviewIssuesEliminated(profile: DetectedRepoProfile): ReadonlyArra
   })
 
   if (profile.ecosystems.includes("typescript") || profile.tsconfigStrict !== null) {
-    const strictGap = profile.tsconfigStrict !== true || profile.tsconfigNoUncheckedIndexedAccess !== true
+    const strictGap = profile.tsconfigStrict === false || profile.tsconfigNoUncheckedIndexedAccess === false
     items.push({
       id: "type-safety-and-unchecked-index-regressions",
       category: "correctness",
@@ -607,10 +607,10 @@ function buildReviewIssuesEliminated(profile: DetectedRepoProfile): ReadonlyArra
       evidence: [
         profile.tsconfigStrict === null
           ? "Strict compiler settings unknown. Check the effective project configuration."
-          : `tsconfig.json strict=${String(profile.tsconfigStrict)}, noUncheckedIndexedAccess=${String(profile.tsconfigNoUncheckedIndexedAccess)}.`
+          : `tsconfig.json strict=${String(profile.tsconfigStrict)}, noUncheckedIndexedAccess=${profile.tsconfigNoUncheckedIndexedAccess ?? "unknown"}.`
       ],
       estimatedCachedCost: "< 2s (0ms on unaffected packages)",
-      falsePositiveGuard: "Enforced by the repository's own compiler configuration with exact file and line diagnostics."
+      falsePositiveGuard: "Use the repository's compiler configuration and require diagnostics with exact file and line numbers."
     })
   }
 
