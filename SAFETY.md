@@ -10,17 +10,17 @@ Replay hashes files in a stable checkout. The component checks assume no concurr
 | `src/audit/ExampleAudit.ts` | 632dd1eabe923f607d41ab06cad9ca6ba80a7ba69392b3a73b16633f769cf169 | [ARG] Review exported data for secret and trust provenance before serialization |
 | `src/audit/LighthouseHtml.ts` | f31cb901c1b110169f90b29c17e1ea8647711b3bcef0454330c8b7b9a7c4c320 | [ARG] Review exported data for secret and trust provenance before serialization |
 | `src/auth/OneTimeToken.ts` | 988b5b58a31eed886bc240f6a9c353b87e544b53d240f45e3528d3c0a473e56b | [TEST] OneTimeToken.test.ts checks token consumption |
-| `src/ci/ReplayEngine.ts` | d989d46cabc27503ac45f2b6deae174307fce78c703fc6d853f173a8ce980419 | [FUZZ] verify/fuzz.ts checks poisoned hits and linked ancestors |
+| `src/ci/ReplayEngine.ts` | b9a24fd46338f7c495fd527973e7e7b2f41024c32ca284c54aac2dc5eef289cf | [FUZZ] verify/fuzz.ts checks poisoned hits and linked ancestors. Only the text report changed. It identifies simulation and counts actual comparisons. |
 | `src/ci/WorkflowInventory.ts` | 06e09f414ac0782ab9cbe73a64a0e785cd3974d219139bd25f240f5c0bac696b | [TEST] WorkflowInventory.test.ts flags privileged PR jobs |
 | `src/cli/CheckoutIdentity.ts` | 55ccbabeaa069349998aeb89fdb42c402b38c9f1c9dad0c4e0c7e56081f668b4 | [TEST] audit-cli.test.ts checks provenance. Restrict VCS arguments and strip remote credentials |
-| `src/cli/main.ts` | 910ef15d1e53a4a6b4daf8fe7dc03fdbc16ba214e5c024b0dfd68c3523368319 | [TEST] audit-cli.test.ts checks ambient secret exclusion from reports. consumer-project.test.ts checks that help exits before commands run |
+| `src/cli/main.ts` | f65e1cc0f3a38e44586d6a0b6b6ff06c4800e63f2683cebc75d65cf885214298 | [TEST] audit-cli.test.ts checks ambient secret exclusion from reports. consumer-project.test.ts checks that help exits before commands run. e2e-replay.test.ts verifies the simulation label and comparison count on a cold cache. |
 | `src/factory/Audience.ts` | 9f14035ce95a7cdaf3bc1d7459ffb06e81739f4216d3f08b6ec71a6f41bf20c3 | [ARG] Review exported data for secret and trust provenance before serialization |
 | `src/factory/FactoryState.ts` | 7d47364049626f134924e1c1cd6e2815600d49d1b2b3a085df3744c0a47cc378 | [ARG] Review exported data for secret and trust provenance before serialization |
 | `src/history/MythicalHistory.ts` | ac454ac48e485f67db839a8e656fbf41323fb42c129b2a772e6a6979874a2ff9 | [ARG] Review exported data for secret and trust provenance before serialization |
 | `src/index.ts` | ffdd550718d2d90b03582df6a1936ee8302536561ee572a6040fd2fb64b07881 | [ARG] Review exported data for secret and trust provenance before serialization |
-| `src/init/InitEngine.ts` | f036afcfb94be22d52696a252ef91f296dfa10264d9ddf9f7f089070f162eb8a | [ARG] Review exported data for secret and trust provenance before serialization |
-| `src/init/Templates.ts` | c41d102b1da8e98074b23bfefb46e53eb9b65e6e6332601673afe28697f92d0a | [ARG] Review exported data for secret and trust provenance before serialization |
-| `src/mcp/McpServer.ts` | b570f06e4956e6f122995a043472ff20da482b4d6072086994dec6f15065d863 | [TEST] McpServer.test.ts covers tool authorization |
+| `src/init/InitEngine.ts` | 39ec0049645ccf1c41810d6a1d5aa923e6afcfb6c1b9b9310cc4c7c4a59e7ea0 | [ARG] Review exported data for secret and trust provenance before serialization. The completion message calls for real runs to verify parity. |
+| `src/init/Templates.ts` | 0559b6e42821167bf78870e2ddef6fe8c639384e2c18d3a580e2eaea7e19f80f | [ARG] Review exported data for secret and trust provenance before serialization. The generated verification workflow separates simulation from baseline and candidate runs. |
+| `src/mcp/McpServer.ts` | a6f9b32a818e36bc4070d2ef717200f058f9fdce7a327e1ae621e22273bb239a | [TEST] McpServer.test.ts covers tool authorization. RepoTree.test.ts checks prefix filtering before the result limit, with no changes to traversal exclusions. |
 | `src/store/ObjectStore.ts` | 71ab6bc5603dcdbd2eac7fbfe5b43fee14215d6d04ab0f4a05da1820476b6fa1 | [TEST] ObjectStore.test.ts checks shared writes and digest validation |
 | `src/trust/ExecutionTrust.ts` | 9943f65a77c93b34b278c00dabf8d2ed8d5f5dd2ff7727de4967d3d3502b0d18 | [FV] Policy.lean checks write eligibility after claim verification |
 | `src/trust/TrustReceipt.ts` | 42db92ca391f11abf52977769b3a62eeffb7207a90b65a1658b4acd09dac4a16 | [ARG] Bind receipts to the verified checkout before accepting gates |
