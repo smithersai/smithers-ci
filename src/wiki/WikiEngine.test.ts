@@ -51,3 +51,30 @@ it("shares CRLF frontmatter, diagram-first checks, source fallback and anchored 
   expect(html).toContain("Left -&gt; Right")
   expect(html).toContain("[[alias]]")
 })
+
+it("finds summary-only matches with a trimmed, case-insensitive query", () => {
+  const page = {
+    slug: "overview",
+    title: "Overview",
+    summary: "How Backpressure Works",
+    owner: "smithers-ci",
+    filePath: "wiki/overview.md",
+    sha256: "",
+    hasDiagram: false,
+    linksOut: [],
+    backlinks: [],
+    headings: [],
+    markdown: "# Overview"
+  }
+  const graph = {
+    pages: [
+      page,
+      { ...page, slug: "intro", title: "Intro", summary: "Getting started", filePath: "wiki/intro.md", markdown: "# Intro" }
+    ],
+    brokenLinks: [],
+    pagesWithoutDiagrams: ["overview", "intro"],
+    digest: ""
+  }
+
+  expect(searchWiki(graph, "  bAcKpReSsUrE  ")).toEqual([page])
+})
