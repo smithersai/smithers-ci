@@ -281,6 +281,7 @@ function walkRepoFiles(
   root: string,
   current: string,
   out: string[],
+  prefix: string,
   limit = 300,
   depth = 0
 ): void {
@@ -290,6 +291,8 @@ function walkRepoFiles(
     if (out.length >= limit) return
     const full = join(current, name)
     const rel = relative(root, full).replace(/\\/g, "/")
+    // A directory can contain a match even when only part of the prefix is known.
+    if (!rel.startsWith(prefix) && !prefix.startsWith(rel + "/")) continue
     if (isExcludedRepoPath(rel)) continue
     let st
     try {
@@ -300,8 +303,8 @@ function walkRepoFiles(
     // Never follow symlinks or read non-regular files (FIFOs, sockets, devices).
     if (st.isSymbolicLink()) continue
     if (st.isDirectory()) {
-      walkRepoFiles(root, full, out, limit, depth + 1)
-    } else if (st.isFile()) {
+      walkRepoFiles(root, full, out, prefix, limit, depth + 1)
+    } else if (st.isFile() && rel.startsWith(prefix)) {
       out.push(rel)
     }
   }
@@ -577,10 +580,9 @@ export class SmithersCloudMcpServer {
     switch (name) {
       case "repo_tree": {
         const paths: string[] = []
-        walkRepoFiles(this.ctx.repoRoot, this.ctx.repoRoot, paths)
         const prefix = typeof args.prefix === "string" ? args.prefix : ""
-        const filtered = prefix ? paths.filter((p) => p.startsWith(prefix)) : paths
-        return { repository: this.ctx.repository, ref: this.ctx.commitSha, paths: filtered }
+        walkRepoFiles(this.ctx.repoRoot, this.ctx.repoRoot, paths, prefix)
+        return { repository: this.ctx.repository, ref: this.ctx.commitSha, paths }
       }
       case "repo_read_file": {
         const relPath = typeof args.path === "string" ? args.path.trim() : ""
