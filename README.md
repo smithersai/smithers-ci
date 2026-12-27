@@ -165,6 +165,8 @@ To replay a failing random case, keep the printed seed and replace `PROPERTY_CAS
 
 ## Verification and replay measurements
 
+Both benchmark commands require cold writes for every default target and a successful parity check for every warm hit. The factory hub benchmark compares ordered page slugs with local wiki search results computed before timing. Each query must match at least one page. If the snapshot is stale, run `bun run snapshot:generate` before rerunning `bun run bench -- --smoke`.
+
 Cloudflare Linux sample from the verification run on December 6, 2026. Timings measure local object-store replay with alternating fresh and populated stores. They exclude target execution and network latency.
 
 | Check | Command | Observed result |

@@ -1,3 +1,4 @@
+import { assertReplaySample } from "../bench/invariants.ts"
 import assert from "node:assert/strict"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -12,20 +13,20 @@ const execution = { trusted: true, effectiveTier: "trusted:sandbox", actor: "ben
 const samples = { cold: [] as number[], warm: [] as number[] }
 try {
   const warm = new SharedObjectStore({ rootDir: join(root, "warm") })
-  const run = (store: SharedObjectStore) => runIncrementalReplay({ repoRoot: ".", execution, store })
+  const run = (store: SharedObjectStore) => runIncrementalReplay({ repoRoot: ".", execution, store, verifyParity: true })
   const baseline = run(warm)
-  assert(baseline.totalTargets > 0)
+  assertReplaySample(baseline, "cold")
   for (let i = 0; i < 100; i++) {
     const cold = new SharedObjectStore({ rootDir: join(root, String(i)) })
     for (const store of i % 2 ? [cold, warm] : [warm, cold]) {
       const start = performance.now()
       const result = run(store)
       const elapsed = performance.now() - start
-      assert.equal(result.mismatches, 0)
+      const mode = store === warm ? "warm" : "cold"
+      assertReplaySample(result, mode)
       assert.equal(result.replayDigest, baseline.replayDigest)
-      assert.equal(result.cacheHits, store === warm ? baseline.totalTargets : 0)
       assert.deepEqual(result.targets.map(r => r.actionKey), baseline.targets.map(r => r.actionKey))
-      samples[store === warm ? "warm" : "cold"].push(elapsed)
+      samples[mode].push(elapsed)
     }
   }
   for (const [mode, values] of Object.entries(samples)) {

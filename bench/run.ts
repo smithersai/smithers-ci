@@ -1,3 +1,4 @@
+import { assertReplaySample, assertWikiResults } from "./invariants.ts"
 import { execFileSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -252,9 +253,7 @@ async function main(): Promise<void> {
       execution: trustedExecution,
       verifyParity: true
     })
-    if (coldReplay.mismatches !== 0) {
-      throw new Error(`Unexpected cold replay mismatches: ${coldReplay.mismatches}`)
-    }
+    assertReplaySample(coldReplay, "cold")
 
     const samplePayload = JSON.stringify({
       targetId: "bench-cas-object",
@@ -265,7 +264,12 @@ async function main(): Promise<void> {
     const seededDigest = store.putCas(samplePayload, trustedExecution)
 
     const hub = new FactoryHubDO({ storage: {} })
-    const wikiQueries = ["trust", "lighthouse", "mcp", "cache", "formal", "replay", "wiki", "history"]
+    const wikiDir = join(repoRoot, "wiki")
+    const wiki = loadWikiGraph(wikiDir)
+    const wikiQueries = ["trust", "lighthouse", "mcp", "cache", "formal", "replay", "wiki", "history"].map(query => ({
+      query,
+      expected: searchWiki(wiki, query).map(page => page.slug)
+    }))
 
     const results: BenchmarkStats[] = []
 
@@ -320,9 +324,7 @@ async function main(): Promise<void> {
             execution: trustedExecution,
             verifyParity: true
           })
-          if (report.mismatches !== 0 || report.cacheHits !== report.totalTargets) {
-            throw new Error(`Replay diffing benchmark invariant failed: hits=${report.cacheHits}/${report.totalTargets}, mismatches=${report.mismatches}`)
-          }
+          assertReplaySample(report, "warm")
         }
       )
     )
@@ -335,7 +337,7 @@ async function main(): Promise<void> {
         warmup,
         iterations,
         async (iter) => {
-          const query = wikiQueries[iter % wikiQueries.length] ?? "trust"
+          const { query, expected } = wikiQueries[iter % wikiQueries.length]!
           const res = await hub.fetch(
             new Request("https://smithers.sh/smithersai/smithers-ci/mcp", {
               method: "POST",
@@ -351,16 +353,12 @@ async function main(): Promise<void> {
           if (res.status !== 200) {
             throw new Error(`FactoryHubDO wiki_search failed with HTTP ${res.status}`)
           }
-          const body = (await res.json()) as { result?: { structuredContent?: { pages?: unknown[] } } }
-          if (!body.result?.structuredContent?.pages) {
-            throw new Error("FactoryHubDO wiki_search returned empty payload")
-          }
+          const body = (await res.json()) as { result?: { structuredContent?: { pages?: unknown } } }
+          assertWikiResults(query, expected, body.result?.structuredContent?.pages)
         }
       )
     )
 
-    const wikiDir = join(repoRoot, "wiki")
-    const wiki = loadWikiGraph(wikiDir)
     results.push(await runCase(
       "wiki_graph_load", "Read the project wiki and rebuild its link index", warmup, iterations, () => {
         const graph = loadWikiGraph(wikiDir)
