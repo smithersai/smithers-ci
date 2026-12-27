@@ -123,6 +123,20 @@ The Factory UI and the worker read `app/src/data/generatedSnapshot.ts`. That mod
 
 `bun run typecheck`, `bun run test`, `bun run dev:ui`, and `bun run build:ui` each run `bun run snapshot:generate` first, so a fresh checkout needs no extra step. Generating the snapshot never changes the working copy, so the next `bun run audit` reports the same commit and the same clean state.
 
+### UI size limits
+
+Run `bun run build:ui` to regenerate the snapshot, build the production UI and check its size. CI runs this through `bun run full-check`. To inspect an existing build, run `node scripts/ui-size.ts` from the repository root.
+
+| Files in `dist/ui` | Raw byte limit | Gzip byte limit |
+| --- | ---: | ---: |
+| JavaScript, including lazy chunks | 400,000 | 118,000 |
+| CSS | 14,000 | 3,900 |
+| HTML, including the generated audit report | 48,000 | 9,500 |
+
+The check adds up each file's byte length and its separate Node gzip size. It requires a nonempty `index.html` and output in all three groups. It excludes source maps, images, JSON and text. These totals cover the build, including pages and chunks a visitor might never request. Snapshot content can change between checkouts.
+
+If a limit fails, compare the output against the parent revision with the same Node version. Check whether generated data, a dependency or a new chunk explains the change. When an intentional increase merits a new limit, record both measurements and update the table and `scripts/ui-size.ts` together.
+
 ## Core Architecture
 
 - **10x+ CI Initialization, Skills & Workflows (`src/init/InitEngine.ts` + `skills/`):** `node --experimental-strip-types /path/to/factory/bin/smithers-ci.mjs init` inspects any repository statically, installs the `smithers-ci-10x` and `smithers-ci-review-gates` skills alongside `.smithers/flows/ci-accelerate`, `ci-review-gates`, and `ci-verify`, targets **10x or better** CI speedup under a strict User Happiness Contract, and points directly to recurring code review issues that will no longer happen.
