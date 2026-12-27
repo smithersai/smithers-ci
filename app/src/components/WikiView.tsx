@@ -157,9 +157,9 @@ function MarkdownBlocks({
         .filter((row) => !/^\|\s*---/.test(row))
         .map((row) =>
           row
-            .split("|")
+            .split(/(?<!\\)\|/)
             .slice(1, -1)
-            .map((cell) => cell.trim())
+            .map((cell) => cell.trim().replaceAll("\\|", "|"))
         )
       const [header, ...body] = rows
       blocks.push(

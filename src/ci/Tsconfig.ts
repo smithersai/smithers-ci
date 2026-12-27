@@ -2,7 +2,10 @@ import { existsSync, readFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 
 // Resolve local JSONC inheritance without loading a compiler from the checkout.
-// Unsupported (including package-based) extends and cycles are unknown.
+// A package base may override any earlier flags. Later bases and explicit
+// options can still resolve them without reading dependencies from disk.
+const UNKNOWN_FLAGS = { strict: undefined, noUncheckedIndexedAccess: undefined }
+
 function readOptions(path: string, stack: Set<string>): Record<string, unknown> {
   if (stack.has(path) || stack.size >= 32) throw new Error("Cyclic or deep tsconfig inheritance")
   stack.add(path)
@@ -15,7 +18,11 @@ function readOptions(path: string, stack: Set<string>): Record<string, unknown> 
   const bases = config.extends === undefined ? [] : Array.isArray(config.extends) ? config.extends : [config.extends]
   const options: Record<string, unknown> = {}
   for (const base of bases) {
-    if (typeof base !== "string" || !/^\.\.?\//.test(base)) throw new Error("Unsupported extends")
+    if (typeof base !== "string" || !base.trim()) throw new Error("Invalid extends")
+    if (!/^\.\.?\//.test(base)) {
+      Object.assign(options, UNKNOWN_FLAGS)
+      continue
+    }
     const target = resolve(dirname(path), base)
     Object.assign(options, readOptions(existsSync(target) ? target : `${target}.json`, stack))
   }

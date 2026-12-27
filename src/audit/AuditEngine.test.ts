@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
@@ -183,5 +183,49 @@ describe("Backpressure Audit Engine & Lighthouse HTML", () => {
       "Enforcement"
     ])
     expect([...table.matchAll(/<tr>/g)].length).toBe(1 + current.securityTraceRows.length)
+  })
+
+  it("summarizes missing workflows and names missing source files", () => {
+    const root = mkdtempSync(join(tmpdir(), "smithers-ci-workflows-"))
+    try {
+      const workflowDir = join(root, ".github", "workflows")
+      mkdirSync(workflowDir, { recursive: true })
+      writeFileSync(join(workflowDir, "smithers-mirror-release.yml"), "name: Mirror\non: push\njobs: {}\n")
+      const report = createExampleTrustedAuditReport({ repoRoot: root, now: NOW })
+      const audits = report.categories.flatMap((category) => category.audits)
+      const pipeline = audits.find((audit) => audit.id === "github-mirror-release-pipeline")
+      expect(pipeline?.displayValue).toBe("Missing untrusted-pr-check.yml")
+      expect(audits.find((audit) => audit.id === "untrusted-gate-non-bypass")?.evidence)
+        .toContain("Missing src/trust/ExecutionTrust.ts")
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it("renders waterfall ratios for zero and nonzero timings", () => {
+    const report = createExampleTrustedAuditReport({ repoRoot: process.cwd(), now: NOW })
+    const render = (baselineMs: number, cachedMs: number) =>
+      renderLighthouseHtml({
+        ...report,
+        waterfall: [{ name: "step", category: "correctness", baselineMs, cachedMs, cacheHit: true }]
+      })
+    const improved = render(500, 0)
+    expect(improved).toContain('<td class="num">n/a</td>')
+    expect(improved).not.toContain('<td class="num">1.0x</td>')
+    expect(render(0, 0)).toContain('<td class="num">1.0x</td>')
+    expect(render(500, 100)).toContain('<td class="num">5.0x</td>')
+  })
+
+  it("prints with the light palette", () => {
+    const html = renderLighthouseHtml(createExampleTrustedAuditReport({ repoRoot: process.cwd(), now: NOW }))
+    const printCss = html.slice(html.indexOf("@media print"), html.indexOf("</style>"))
+    for (const declaration of [
+      "--text: #0f1715",
+      "--surface: #ffffff",
+      "--surface-2: #f1f5f3",
+      "--muted: #4b5c56"
+    ]) {
+      expect(printCss).toContain(declaration)
+    }
   })
 })
