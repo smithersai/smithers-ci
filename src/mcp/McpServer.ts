@@ -567,7 +567,8 @@ export class SmithersCloudMcpServer {
       const execution = executionFromLease(lease, this.ctx)
       try {
         this.ctx.checkCheckout?.()
-        const output = this.executeTool(toolName, args, execution, lease)
+        // Factory tools can return live records. Capture both response forms at the same point in time.
+        const output = structuredClone(this.executeTool(toolName, args, execution, lease))
         return {
           jsonrpc: "2.0",
           id,

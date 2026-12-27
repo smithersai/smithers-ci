@@ -9,7 +9,7 @@ import { SharedObjectStore } from "../store/ObjectStore.ts"
 import { SmithersCloudMcpServer } from "./McpServer.ts"
 
 describe("SmithersCloudMcpServer", () => {
-  it("supports public reads, one-time token exchange, scoped agent writes, and blocks person-only actions", () => {
+  function createServer() {
     const dir = mkdtempSync(join(tmpdir(), "smithers-ci-mcp-"))
     onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
     const store = new SharedObjectStore({ rootDir: join(dir, "store") })
@@ -27,6 +27,53 @@ describe("SmithersCloudMcpServer", () => {
       factory,
       history
     })
+
+    return { server, store, tokens }
+  }
+
+  it("keeps issue responses unchanged when a later call comments or creates an issue", () => {
+    const { server, tokens } = createServer()
+    const repository = "smithersai/smithers-ci"
+    const minted = tokens.mint({
+      repository,
+      subject: "agent:community-bot",
+      mintedBy: "alice-dev",
+      trustTier: "untrusted:community",
+      scopes: ["mcp:read", "issue:create", "issue:comment"]
+    })
+    const redeemed = tokens.redeem({ rawToken: minted.rawToken, repository })
+    if (!redeemed.ok) throw new Error("expected redeem")
+    const authHeader = `Bearer ${redeemed.lease.rawLeaseToken}`
+    const call = (name: string, args: Record<string, unknown> = {}) => {
+      const response = server.handleRpc({
+        jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args }
+      }, authHeader)
+      expect(response.error, name).toBeUndefined()
+      return response.result as { content: [{ text: string }]; structuredContent: unknown }
+    }
+
+    const get = call("issue_get", { number: 1 })
+    const list = call("issues_list")
+    const getText = get.content[0].text
+    const listText = list.content[0].text
+    const comment = call("issue_comment", { number: 1, body: "New comment" })
+    const created = call("issue_create", { title: "New issue", body: "Details" })
+
+    for (const [result, text] of [[get, getText], [list, listText]] as const) {
+      expect(result.content[0].text).toBe(text)
+      expect(result.structuredContent).toStrictEqual(JSON.parse(text))
+    }
+    const fresh = call("issue_get", { number: 1 }).structuredContent
+    expect(fresh).toEqual(comment.structuredContent)
+    expect(fresh).toMatchObject({
+      issue: { comments: expect.arrayContaining([expect.objectContaining({ body: "New comment" })]) }
+    })
+    const { issue } = created.structuredContent as { issue: unknown }
+    expect(call("issues_list").structuredContent).toMatchObject({ issues: expect.arrayContaining([issue]) })
+  })
+
+  it("supports public reads, one-time token exchange, scoped agent writes, and blocks person-only actions", () => {
+    const { server, store, tokens } = createServer()
 
     // Initialize + tools/list work publicly
     const init = server.handleRpc({ jsonrpc: "2.0", id: 1, method: "initialize" })
@@ -84,6 +131,9 @@ describe("SmithersCloudMcpServer", () => {
       }, authHeader)
       expect(response.error, name).toBeUndefined()
       expect(response.result, name).toHaveProperty("structuredContent")
+      if (name === "mythical_history_outline") {
+        expect(response.result).toHaveProperty("structuredContent.matches", undefined)
+      }
     }
     const draftRes = server.handleRpc(
       {
