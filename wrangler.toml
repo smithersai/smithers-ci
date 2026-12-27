@@ -2,6 +2,17 @@ name = "smithers-ci-factory"
 main = "worker/index.ts"
 compatibility_date = "2026-11-01"
 
+[observability]
+enabled = true
+redact_query_string = true
+
+[observability.logs]
+enabled = true
+invocation_logs = false
+
+[observability.traces]
+enabled = false
+
 [assets]
 directory = "./dist/ui"
 binding = "ASSETS"

@@ -13,6 +13,9 @@ import type { ArtifactMetadata, StoreStats } from "../../../src/store/ObjectStor
 import type { PersonOnlyAction, RootInputTraceRow } from "../../../src/trust/ExecutionTrust.ts"
 import type { WikiGraph } from "../../../src/wiki/WikiEngine.ts"
 
+/** Each live board collection shows a window of recent records. */
+export const FACTORY_LIST_LIMIT = 200
+
 export interface SkillDocument {
   readonly name: string
   readonly path: string

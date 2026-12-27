@@ -49,7 +49,7 @@ export function HomeView({ snapshot, role, onNavigate, onRequestWaitlist }: Home
                 <span className="pill">VIEWER · 0 CONTRIBUTIONS</span>
                 <strong>Public Repository Showcase</strong>
                 <span style={{ color: "var(--muted)", fontSize: "0.84rem" }}>
-                  Explore live backpressure audits, public TODOs, wiki, and Mythical History. Land 1 contribution to unlock Contributor view.
+                  Explore the build audit, public TODOs, wiki, and Mythical History. Land 1 contribution to unlock Contributor view.
                 </span>
               </div>
             </>
@@ -95,9 +95,9 @@ export function HomeView({ snapshot, role, onNavigate, onRequestWaitlist }: Home
         <section className="card" style={{ marginBottom: "1.15rem" }}>
           <div className="card-head">
             <div>
-              <h2 className="card-title">Today on smithers-ci</h2>
+              <h2 className="card-title">smithers-ci build snapshot</h2>
               <p className="card-sub">
-                Maintainer operations for smithers.sh/smithersai/smithers-ci mirrored to GitHub main
+                Generated {snapshot.generatedAt} from {snapshot.commitSha.slice(0, 12)}
               </p>
             </div>
             <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
@@ -144,11 +144,11 @@ export function HomeView({ snapshot, role, onNavigate, onRequestWaitlist }: Home
             <div>
               <h2 className="card-title">Your Contributor Workbench</h2>
               <p className="card-sub">
-                Because you have 3 landed contributions, your active PR, stacked changesets, and untrusted preview tools surface first
+                Sample contributor activity from the build snapshot
               </p>
             </div>
             <button className="btn btn-sm" onClick={() => onNavigate("audit")}>
-              Inspect your untrusted preview (96/100)
+              Inspect the build audit ({audit.overallScore}/100)
             </button>
           </div>
           <div className="grid-3">
@@ -156,13 +156,13 @@ export function HomeView({ snapshot, role, onNavigate, onRequestWaitlist }: Home
               <div className="stat-value" style={{ color: "var(--info)" }}>
                 PR #102
               </div>
-              <div className="stat-label">Track Zig static archive inputs (96/100 preview)</div>
+              <div className="stat-label">Track Zig static archive inputs (sample PR)</div>
             </div>
             <div className="stat-card">
               <div className="stat-value" style={{ color: "var(--lh-pass)" }}>
-                Warm Cache ON
+                Cache access
               </div>
-              <div className="stat-label">Read-only hits from build.smithers.sh</div>
+              <div className="stat-label">Read-only for community previews</div>
             </div>
             <div className="stat-card">
               <div className="stat-value">cs-04</div>
@@ -213,7 +213,7 @@ export function HomeView({ snapshot, role, onNavigate, onRequestWaitlist }: Home
             }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <strong style={{ fontSize: "0.9rem" }}>Live Backpressure Snapshot</strong>
+              <strong style={{ fontSize: "0.9rem" }}>Build audit snapshot</strong>
               <span className={`pill ${audit.execution.trusted ? "pill-pass" : "pill-warn"}`}>{audit.policy.provenanceBadge}</span>
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "0.5rem" }}>

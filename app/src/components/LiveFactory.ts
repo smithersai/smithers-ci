@@ -1,3 +1,31 @@
+import { FACTORY_LIST_LIMIT, type FactorySnapshot } from "../data/FactorySnapshot.ts"
+
+type Board = Pick<FactorySnapshot, "repository" | "todos" | "issues" | "changesets" | "pulls" | "artifacts">
+
+export async function readBoard(repository: string): Promise<Board | null> {
+  try {
+    const response = await fetch("/api/factory")
+    if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) return null
+    const board = await response.json() as Board
+    if (board.repository !== repository ||
+        !Array.isArray(board.todos) || !board.todos.every((t) => typeof t?.id === "string") ||
+        !Array.isArray(board.issues) || !board.issues.every((i) => Number.isSafeInteger(i?.number)) ||
+        !Array.isArray(board.changesets) || !board.changesets.every((c) => Number.isSafeInteger(c?.stackPosition)) ||
+        !Array.isArray(board.pulls) || !board.pulls.every((p) => Number.isSafeInteger(p?.number)) ||
+        !Array.isArray(board.artifacts) || !board.artifacts.every((a) => typeof a?.sha256 === "string")) return null
+    return {
+      repository,
+      todos: board.todos.slice(0, FACTORY_LIST_LIMIT),
+      issues: board.issues.slice(0, FACTORY_LIST_LIMIT),
+      changesets: board.changesets.slice(-FACTORY_LIST_LIMIT),
+      pulls: board.pulls.slice(0, FACTORY_LIST_LIMIT),
+      artifacts: board.artifacts.slice(0, FACTORY_LIST_LIMIT)
+    }
+  } catch {
+    return null
+  }
+}
+
 const endpoint = "/smithersai/smithers-ci/mcp"
 
 export function mergeRecords<T>(recent: readonly T[], previous: readonly T[], key: (item: T) => string | number): T[] {

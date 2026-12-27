@@ -60,14 +60,14 @@ afterEach(() => {
 
 const token = { id: "sample", token: "sample", scopes: [], strippedScopes: [], trustTier: "untrusted:community" }
 const lease = { ok: true, leaseToken: "sample", leaseId: "confirmed", trustTier: token.trustTier }
-const empty = { todos: [], issues: [], changesets: [], pulls: [], artifacts: [] }
+const empty = { repository: snapshot.repository, todos: [], issues: [], changesets: [], pulls: [], artifacts: [] }
 const submit = { preventDefault() {} }
 
 it.each(["http", "rpc", "malformed", "interrupted"])("keeps all three live drafts on %s failure", async (failure) => {
   const request = vi.fn().mockResolvedValueOnce(Response.json(empty))
   vi.stubGlobal("fetch", request)
   render()
-  await vi.waitFor(() => expect(find(render(), "span").some((el) => el.children === "Live SQLite DO")).toBe(true))
+  await vi.waitFor(() => expect(find(render(), "span").some((el) => el.children === "Live board")).toBe(true))
   for (let index = 0; index < 3; index++) {
     request.mockResolvedValueOnce(Response.json(token)).mockResolvedValueOnce(Response.json(lease))
     if (failure === "interrupted") request.mockRejectedValueOnce(new Error("offline"))
@@ -84,7 +84,7 @@ it.each(["http", "rpc", "malformed", "interrupted"])("keeps all three live draft
   expect(request).toHaveBeenCalledTimes(10)
 })
 
-it("keeps a confirmed draft through delayed hydration and preserves newer edits", async () => {
+it.each(["complete", "unavailable", "partial"])("keeps a confirmed draft and reports the source of a delayed %s board read", async (result) => {
   let finish!: (res: Response) => void
   const pending = new Promise<Response>((resolve) => { finish = resolve })
   const request = vi.fn().mockReturnValueOnce(pending).mockResolvedValueOnce(Response.json(token))
@@ -99,8 +99,13 @@ it("keeps a confirmed draft through delayed hydration and preserves newer edits"
   const sending = find(render(), "form")[0]!.onSubmit!(submit)
   input().onChange!({ target: { value: "second draft" } })
   await sending
-  finish(Response.json(empty))
-  await vi.waitFor(() => expect(find(render(), "code").some((el) => el.children === snapshot.todos[0]!.id)).toBe(false))
+  const label = (name: string) => find(render(), "span").some((el) => el.children === name)
+  expect(label("Build snapshot · Loading board")).toBe(true)
+  finish(result === "unavailable" ? new Response("", { status: 503 })
+    : Response.json(result === "partial" ? { ...empty, pulls: null } : empty))
+  const complete = result === "complete"
+  await vi.waitFor(() => expect(label(complete ? "Live board" : "Build snapshot · Board unavailable")).toBe(true))
+  expect(find(render(), "code").some((el) => el.children === snapshot.todos[0]!.id)).toBe(!complete)
   expect(find(render(), "code").some((el) => el.children === "todo-999")).toBe(true)
   expect(input().value).toBe("second draft")
 })

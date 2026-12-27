@@ -1,5 +1,5 @@
 import { DatabaseSync, type SQLInputValue } from "node:sqlite"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { FactoryHubDO, type DurableStateLike, webPkceS256 } from "./FactoryHubDO.ts"
 import worker, { type WorkerEnv } from "./index.ts"
 
@@ -10,6 +10,8 @@ const VERIFIER = "recovery-pkce-verifier-0123456789abcdef0123456789"
 const openDatabases: DatabaseSync[] = []
 
 afterEach(() => {
+  vi.restoreAllMocks()
+  vi.useRealTimers()
   for (const db of openDatabases.splice(0)) db.close()
 })
 
@@ -60,6 +62,7 @@ function createDurableEdge() {
 
   return {
     db,
+    env,
     storage,
     post,
     async rpc(name: string, args: Record<string, unknown>, leaseToken: string) {
@@ -94,6 +97,92 @@ function createDurableEdge() {
   }
 }
 
+describe("Factory diagnostics", () => {
+  const ready = (env: WorkerEnv, method = "GET") =>
+    worker.fetch(new Request(`${ORIGIN}/api/ready`, { method }), env)
+
+  it("keeps liveness independent and fails closed without bound SQLite", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {})
+    expect((await worker.fetch(new Request(`${ORIGIN}/api/health`), {})).status).toBe(200)
+    expect((await ready({})).status).toBe(503)
+    expect((await ready({
+      FACTORY_HUB: { idFromName: String, get: () => new FactoryHubDO({ storage: {} }) }
+    })).status).toBe(503)
+    expect(log.mock.calls.map(([event]) => event.outcome)).toEqual(["missing_binding", "storage_error"])
+  })
+
+  it("keeps both probe responses intact when the diagnostic sink throws", async () => {
+    const edge = createDurableEdge()
+    const unavailable = () => { throw new Error("log sink unavailable") }
+    vi.spyOn(console, "log").mockImplementation(unavailable)
+    vi.spyOn(console, "error").mockImplementation(unavailable)
+    const healthy = await ready(edge.env)
+    const failed = await ready({})
+    expect(healthy.status).toBe(200)
+    expect(failed.status).toBe(503)
+    expect(await healthy.json()).toEqual({ ok: true })
+    expect(await failed.json()).toEqual({ ok: false })
+    expect(healthy.headers.get("x-request-id")).toBeTruthy()
+  })
+
+  it("rejects unexpected replies, binding exceptions and stuck probes within two seconds", async () => {
+    vi.useFakeTimers()
+    const log = vi.spyOn(console, "error").mockImplementation(() => {})
+    const probe = (fetch: () => Promise<Response>) =>
+      ready({ FACTORY_HUB: { idFromName: String, get: () => ({ fetch }) } })
+    expect((await probe(async () => new Response("unexpected"))).status).toBe(503)
+    expect((await probe(async () => { throw new Error("sensitive detail") })).status).toBe(503)
+    const stalled = probe(() => new Promise(() => {}))
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect((await stalled).status).toBe(503)
+    expect(vi.getTimerCount()).toBe(0)
+    expect(log.mock.calls.map(([event]) => event.outcome)).toEqual(["storage_error", "binding_error", "timeout"])
+    expect(JSON.stringify(log.mock.calls)).not.toContain("sensitive detail")
+  })
+
+  it("checks schema on a warm hub, detects a broken column and recovers without restart", async () => {
+    const edge = createDurableEdge()
+    const log = vi.spyOn(console, "error").mockImplementation(() => {})
+    const healthy = await ready(edge.env)
+    expect(healthy.status).toBe(200)
+    expect(await healthy.json()).toEqual({ ok: true })
+    edge.db.exec("ALTER TABLE session_leases RENAME COLUMN subject TO broken")
+    const failed = await ready(edge.env)
+    expect(failed.status).toBe(503)
+    expect(failed.headers.get("cache-control")).toBe("no-store")
+    expect(await failed.json()).toEqual({ ok: false })
+    expect(log).toHaveBeenCalledWith(expect.objectContaining({
+      operation: "ready", outcome: "storage_error", requestId: failed.headers.get("x-request-id")
+    }))
+    const head = await ready(edge.env, "HEAD")
+    expect(head.status).toBe(503)
+    expect(head.body).toBeNull()
+    edge.db.exec("ALTER TABLE session_leases RENAME COLUMN broken TO subject")
+    expect((await ready(edge.env, "HEAD")).status).toBe(200)
+  })
+
+  it("correlates HTTP 200 RPC failures and recovery without recording caller input", async () => {
+    const edge = createDurableEdge()
+    const log = vi.spyOn(console, "log").mockImplementation(() => {})
+    const failed = await edge.post("/mcp?query=sensitive", {
+      jsonrpc: "2.0", method: "tools/call", id: "sensitive", params: { name: "sensitive" }
+    }, { "x-request-id": "sensitive", "x-smithers-control-secret": "sensitive" })
+    expect(failed.status).toBe(200)
+    expect(await failed.json()).toMatchObject({ error: { code: -32601 } })
+    expect(failed.headers.has("x-factory-rpc-error")).toBe(false)
+    const requestId = failed.headers.get("x-request-id")
+    expect(requestId).toMatch(/^[a-f0-9-]{36}$/)
+    expect(log).toHaveBeenCalledWith({
+      event: "factory.request", operation: "mcp", outcome: "rpc_error", status: 200,
+      rpcCode: -32601, durationMs: expect.any(Number), requestId
+    })
+    const recovered = await edge.post(MCP_PATH, { jsonrpc: "2.0", id: 2, method: "ping" })
+    expect(recovered.headers.get("x-request-id")).not.toBe(requestId)
+    expect(log).toHaveBeenLastCalledWith(expect.objectContaining({ outcome: "ok", rpcCode: null }))
+    expect(JSON.stringify(log.mock.calls)).not.toContain("sensitive")
+  })
+})
+
 describe("FactoryHubDO recovery over real SQLite storage", () => {
   it.each([
     { recovery: "the same instance", restart: false },
@@ -107,15 +196,15 @@ describe("FactoryHubDO recovery over real SQLite storage", () => {
       CREATE TRIGGER lease_write_fails BEFORE INSERT ON session_leases
       BEGIN SELECT RAISE(ABORT, 'simulated lease write failure'); END;
     `)
-    // Either an error response or a rejected fetch is acceptable; reporting success is not.
-    const reportedSuccess = await edge.exchange(token).then(
-      (res) => res.ok,
-      (error: unknown) => {
-        expect(String(error)).toContain("simulated lease write failure")
-        return false
-      }
-    )
-    expect(reportedSuccess).toBe(false)
+    const log = vi.spyOn(console, "error").mockImplementation(() => {})
+    const failed = await edge.exchange(token)
+    expect(log).toHaveBeenCalledWith(expect.objectContaining({
+      operation: "exchange", outcome: "hub_error", status: 503, requestId: failed.headers.get("x-request-id")
+    }))
+    expect(JSON.stringify(log.mock.calls)).not.toContain("simulated lease write failure")
+    expect(JSON.stringify(log.mock.calls)).not.toContain(token)
+    expect(failed.status).toBe(503)
+    expect(await failed.json()).toEqual({ error: "hub_unavailable" })
 
     edge.db.exec("DROP TRIGGER lease_write_fails")
     if (restart) edge.restart()
@@ -235,7 +324,9 @@ it("retries a failed schema initialization on the same object", async () => {
     if (query.includes("CREATE TABLE IF NOT EXISTS factory_issues")) throw new Error("schema failure")
     return exec(query, ...params)
   }
-  await expect(edge.call("issues_list", {})).rejects.toThrow("schema failure")
+  const failed = await edge.post(MCP_PATH, { jsonrpc: "2.0", id: 1, method: "tools/list" })
+  expect(failed.status).toBe(503)
+  expect(await failed.json()).toEqual({ error: "hub_unavailable" })
   sql.exec = exec
   await edge.call("issues_list", {})
   expect(edge.db.prepare("SELECT count(*) AS n FROM factory_issues").get()?.n).toBeGreaterThan(0)
@@ -270,7 +361,11 @@ it("publishes only committed inserts, comments and replacements to memory", asyn
     const before = await list()
     edge.db.exec(`CREATE TRIGGER fail_write BEFORE ${action} ON factory_${table}
       BEGIN SELECT RAISE(ABORT, 'write failed'); END;`)
-    await expect(edge.call(tool, args, leaseToken)).rejects.toThrow("write failed")
+    const failed = await edge.post(MCP_PATH,
+      { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: tool, arguments: args } },
+      { authorization: `Bearer ${leaseToken}` })
+    expect(failed.status).toBe(503)
+    expect(await failed.json()).toEqual({ error: "hub_unavailable" })
     expect(await list()).toEqual(before)
     edge.db.exec("DROP TRIGGER fail_write")
     edge.restart()

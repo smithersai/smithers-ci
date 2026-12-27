@@ -111,6 +111,64 @@ function getHub(env: WorkerEnv): { fetch(request: Request): Promise<Response> } 
   return fallbackHub
 }
 
+const READY_TIMEOUT_MS = 2_000
+
+async function probeHub(env: WorkerEnv) {
+  if (!env.FACTORY_HUB) return "missing_binding"
+  const controller = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const timeout = new Promise<null>((resolve) => {
+      timer = setTimeout(() => {
+        resolve(null)
+        controller.abort()
+      }, READY_TIMEOUT_MS)
+    })
+    const probe = new Request("https://factory.internal/api/ready", { signal: controller.signal })
+    const response = await Promise.race([getHub(env).fetch(probe), timeout])
+    if (response === null) return "timeout"
+    return response.status === 204 ? "ok" : "storage_error"
+  } catch {
+    return "binding_error"
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+type HubOperation = "mcp" | "mint" | "exchange" | "waitlist" | "factory"
+const hubPosts = new Map<string, HubOperation>([
+  ["/mcp", "mcp"],
+  ["/smithersai/smithers-ci/mcp", "mcp"],
+  ["/smithersai/smithers-ci/mcp/mint", "mint"],
+  ["/smithersai/smithers-ci/mcp/exchange", "exchange"],
+  ["/api/waitlist", "waitlist"]
+])
+
+function observe(operation: "ready" | HubOperation) {
+  const start = performance.now()
+  const requestId = crypto.randomUUID()
+  return (response: Response, reason?: Awaited<ReturnType<typeof probeHub>>) => {
+    const headers = new Headers(response.headers)
+    const code = headers.get("x-factory-rpc-error")
+    headers.delete("x-factory-rpc-error")
+    headers.set("x-request-id", requestId)
+    const rpcCode = operation === "mcp" && code && /^-32[0-9]{3}$/.test(code) ? Number(code) : null
+    const outcome = reason ?? (rpcCode !== null ? "rpc_error" : response.ok ? "ok" :
+      response.status >= 500 ? "hub_error" : "http_error")
+    const event = {
+      event: "factory.request", operation, outcome, status: response.status, rpcCode,
+      durationMs: Math.round(performance.now() - start), requestId
+    }
+    try {
+      if (response.status >= 500) console.error(event)
+      else console.log(event)
+    } catch {
+      // A log sink failure must never turn a committed write into a client retry.
+    }
+    return new Response(response.body, { status: response.status, headers })
+  }
+}
+
 async function readBoundedBody(
   request: Request,
   maxBytes: number
@@ -169,6 +227,14 @@ export default {
         objectStore: FACTORY_SNAPSHOT.objectStoreEndpoint,
         durableObject: Boolean(env.FACTORY_HUB)
       })
+    }
+
+    if (isGetOrHead && url.pathname === "/api/ready") {
+      const finish = observe("ready")
+      const outcome = await probeHub(env)
+      const ok = outcome === "ok"
+      const response = jsonResponse({ ok }, ok ? 200 : 503)
+      return finish(request.method === "HEAD" ? new Response(null, response) : response, outcome)
     }
 
     if (isGetOrHead && url.pathname === "/llms.txt") {
@@ -282,15 +348,10 @@ export default {
     }
 
     // Stateful Durable Object routes: POST MCP, one-time token mint & exchange, live factory state, waitlist
-    if (
-      (request.method === "POST" &&
-        (url.pathname === "/mcp" ||
-          url.pathname === "/smithersai/smithers-ci/mcp" ||
-          url.pathname === "/smithersai/smithers-ci/mcp/exchange" ||
-          url.pathname === "/smithersai/smithers-ci/mcp/mint" ||
-          url.pathname === "/api/waitlist")) ||
-      (request.method === "GET" && url.pathname === "/api/factory")
-    ) {
+    const operation = request.method === "POST" ? hubPosts.get(url.pathname) :
+      request.method === "GET" && url.pathname === "/api/factory" ? "factory" : undefined
+    if (operation) {
+      const finish = observe(operation)
       // Strip any untrusted caller-spoofed control plane header; only set it if valid bearer control secret matches.
       const forwardedHeaders = new Headers(request.headers)
       forwardedHeaders.delete("x-smithers-control-plane")
@@ -307,10 +368,10 @@ export default {
       if (request.method === "POST") {
         const readRes = await readBoundedBody(request, MAX_REQUEST_BODY_BYTES)
         if (!readRes.ok) {
-          return jsonResponse(
+          return finish(jsonResponse(
             { error: "payload_too_large", message: `Request body exceeds ${MAX_REQUEST_BODY_BYTES} bytes` },
             413
-          )
+          ))
         }
         bodyBytes = readRes.bytes
       }
@@ -320,7 +381,13 @@ export default {
         headers: forwardedHeaders,
         body: bodyBytes
       })
-      return getHub(env).fetch(forwarded)
+      let response: Response
+      try {
+        response = await getHub(env).fetch(forwarded)
+      } catch {
+        return finish(jsonResponse({ error: "hub_unavailable" }, 503), "binding_error")
+      }
+      return finish(response)
     }
 
     if (env.ASSETS) {

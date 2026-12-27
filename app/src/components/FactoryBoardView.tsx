@@ -1,13 +1,13 @@
 import React, { useEffect, useRef, useState } from "react"
-import { mergeRecords, writeLive } from "./LiveFactory.ts"
-import type { FactorySnapshot, UiFactorySnapshot } from "../data/FactorySnapshot.ts"
+import { mergeRecords, readBoard, writeLive } from "./LiveFactory.ts"
+import { FACTORY_LIST_LIMIT, type FactorySnapshot, type UiFactorySnapshot } from "../data/FactorySnapshot.ts"
 import type { RoleView } from "./HomeView.tsx"
 
 interface FactoryBoardViewProps {
   readonly snapshot: UiFactorySnapshot
   readonly preview?: boolean
   readonly role: RoleView
-  readonly onTodosCountChange?: (count: number) => void
+  readonly onTodosCountChange?: (count: number | null) => void
 }
 
 export function FactoryBoardView({ snapshot, role, onTodosCountChange, preview = false }: FactoryBoardViewProps) {
@@ -16,7 +16,7 @@ export function FactoryBoardView({ snapshot, role, onTodosCountChange, preview =
   const [changesets, setChangesets] = useState(() => [...snapshot.changesets])
   const [pulls, setPulls] = useState(() => [...snapshot.pulls])
   const [artifacts, setArtifacts] = useState(() => [...snapshot.artifacts])
-  const [liveSynced, setLiveSynced] = useState(false)
+  const [source, setSource] = useState<"loading" | "live" | "fallback">("loading")
   const [newTodoTitle, setNewTodoTitle] = useState("")
   const [newTodoBody, setNewTodoBody] = useState("")
   const [draftBusy, setDraftBusy] = useState(false)
@@ -39,41 +39,27 @@ export function FactoryBoardView({ snapshot, role, onTodosCountChange, preview =
   const unconfirmed = "Write unconfirmed. Your draft is still here. Check the board before retrying."
 
   useEffect(() => {
-    if (liveSynced || preview) onTodosCountChange?.(todos.length)
-  }, [liveSynced, preview, todos.length, onTodosCountChange])
+    onTodosCountChange?.(source === "live" || preview ? todos.length : null)
+  }, [source, preview, todos.length, onTodosCountChange])
 
   useEffect(() => {
     if (preview) return
     let cancelled = false
-    const hydrate = async () => {
-      try {
-        const res = await fetch("/api/factory")
-        const ct = res.headers.get("content-type") ?? ""
-        if (!res.ok || !ct.includes("application/json")) return
-        const data = (await res.json()) as {
-          todos?: FactorySnapshot["todos"]
-          issues?: FactorySnapshot["issues"]
-          changesets?: FactorySnapshot["changesets"]
-          pulls?: FactorySnapshot["pulls"]
-          artifacts?: FactorySnapshot["artifacts"]
-        }
-        if (cancelled || !Array.isArray(data.todos) || !Array.isArray(data.issues) || !Array.isArray(data.changesets)) return
-        setTodos(mergeRecords(confirmed.current.todos, data.todos, (t) => t.id))
-        setIssues(mergeRecords(confirmed.current.issues, data.issues, (i) => i.number))
-        setChangesets(mergeRecords(confirmed.current.changesets, data.changesets, (cs) => cs.id)
-          .sort((a, b) => a.stackPosition - b.stackPosition))
-        if (Array.isArray(data.pulls)) setPulls([...data.pulls])
-        if (Array.isArray(data.artifacts)) setArtifacts([...data.artifacts])
-        setLiveSynced(true)
-      } catch {
-        // Static Vite dev mode without Worker backend
-      }
-    }
-    void hydrate()
+    void readBoard(snapshot.repository).then((data) => {
+      if (cancelled) return
+      if (!data) return setSource("fallback")
+      setTodos(mergeRecords(confirmed.current.todos, data.todos, (t) => t.id).slice(0, FACTORY_LIST_LIMIT))
+      setIssues(mergeRecords(confirmed.current.issues, data.issues, (i) => i.number).slice(0, FACTORY_LIST_LIMIT))
+      setChangesets(mergeRecords(confirmed.current.changesets, data.changesets, (cs) => cs.id)
+        .sort((a, b) => a.stackPosition - b.stackPosition).slice(-FACTORY_LIST_LIMIT))
+      setPulls([...data.pulls])
+      setArtifacts([...data.artifacts])
+      setSource("live")
+    })
     return () => {
       cancelled = true
     }
-  }, [preview])
+  }, [preview, snapshot.repository])
 
   const handleDraftTodo = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -89,8 +75,7 @@ export function FactoryBoardView({ snapshot, role, onTodosCountChange, preview =
     setDraftBusy(false)
     if (!created) return setActionBanner(unconfirmed)
     confirmed.current.todos.unshift(created)
-    setTodos((prev) => mergeRecords([created], prev, (item) => item.id))
-    if (!preview) setLiveSynced(true)
+    setTodos((prev) => mergeRecords([created], prev, (item) => item.id).slice(0, FACTORY_LIST_LIMIT))
     if (edits.current.todo === version) {
       setNewTodoTitle("")
       setNewTodoBody("")
@@ -122,8 +107,7 @@ export function FactoryBoardView({ snapshot, role, onTodosCountChange, preview =
     setIssueBusy(false)
     if (!created) return setActionBanner(unconfirmed)
     confirmed.current.issues.unshift(created)
-    setIssues((prev) => mergeRecords([created], prev, (item) => item.number))
-    if (!preview) setLiveSynced(true)
+    setIssues((prev) => mergeRecords([created], prev, (item) => item.number).slice(0, FACTORY_LIST_LIMIT))
     if (edits.current.issue === version) {
       setNewIssueTitle("")
       setNewIssueBody("")
@@ -150,8 +134,7 @@ export function FactoryBoardView({ snapshot, role, onTodosCountChange, preview =
     setCsBusy(false)
     if (!created) return setActionBanner(unconfirmed)
     confirmed.current.changesets.push(created)
-    setChangesets((prev) => mergeRecords([created], prev, (item) => item.id).sort((a, b) => a.stackPosition - b.stackPosition))
-    if (!preview) setLiveSynced(true)
+    setChangesets((prev) => mergeRecords([created], prev, (item) => item.id).sort((a, b) => a.stackPosition - b.stackPosition).slice(-FACTORY_LIST_LIMIT))
     if (edits.current.cs === version) {
       setNewCsTitle("")
       setNewCsBranch("")
@@ -184,14 +167,16 @@ export function FactoryBoardView({ snapshot, role, onTodosCountChange, preview =
           <div>
             <h2 className="card-title">Public TODO Stack</h2>
             <p className="card-sub">
-              Visible to everyone. Agents draft TODOs over Cloud MCP while maintainers commit them in person.
+              Agents draft TODOs over Cloud MCP while maintainers commit them in person.
+              {source === "live" && ` Each list shows up to ${FACTORY_LIST_LIMIT} recent records.`}
             </p>
           </div>
           <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
-            <span className={`pill ${liveSynced ? "pill-pass" : "pill-info"}`}>
-              {preview ? "Local preview only" : liveSynced ? "Live SQLite DO" : "Snapshot"}
+            <span role="status" className={`pill ${source === "live" ? "pill-pass" : "pill-info"}`}>
+              {preview ? "Local preview only" : source === "live" ? "Live board"
+                : source === "loading" ? "Build snapshot · Loading board" : "Build snapshot · Board unavailable"}
             </span>
-            <span className="pill pill-pass">{todos.length} public items</span>
+            <span className="pill pill-pass">{todos.length} TODOs shown</span>
           </div>
         </div>
 
@@ -431,7 +416,7 @@ export function FactoryBoardView({ snapshot, role, onTodosCountChange, preview =
         <div className="card-head">
           <div>
             <h2 className="card-title">Public Issues</h2>
-            <p className="card-sub">Synced two-way between Smithers Cloud and GitHub. Policy smithers:* labels are stripped on agent creates.</p>
+            <p className="card-sub">Agents can open public issues. The hub removes smithers:* labels from agent submissions.</p>
           </div>
           <span className="pill pill-info">{issues.length} issues</span>
         </div>

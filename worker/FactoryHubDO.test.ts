@@ -90,7 +90,7 @@ async function restartWithFullStack() {
   const hub = new FactoryHubDO(state)
   const lease = await openCommunityLease(hub)
   for (let n = 1; n <= HYDRATION_WINDOW + 1; n++) await propose(hub, lease, `Proposal ${n}`)
-  return { lease, storedChangesets, restarted: new FactoryHubDO(state) }
+  return { lease, storedChangesets, hub, restarted: new FactoryHubDO(state) }
 }
 
 describe("FactoryHubDO changeset stack", () => {
@@ -110,9 +110,42 @@ describe("FactoryHubDO changeset stack", () => {
     expect(added.map((c) => c.parentId)).toEqual([top.id, added[0]!.id])
   })
 
-  it("lists the newest changesets in stack order after a restart", async () => {
-    const { storedChangesets, restarted } = await restartWithFullStack()
-    expect(await listChangesets(restarted)).toEqual(storedChangesets().slice(-HYDRATION_WINDOW))
+  it("lists the same newest changesets in stack order before and after restart", async () => {
+    const { storedChangesets, hub, restarted } = await restartWithFullStack()
+    const window = storedChangesets().slice(-HYDRATION_WINDOW)
+    expect(await listChangesets(hub)).toEqual(window)
+    expect(await listChangesets(restarted)).toEqual(window)
+  })
+
+  it("keeps the same recent TODOs, issues and pulls before and after restart", async () => {
+    const { state, db } = createSqliteState()
+    const lease = await openCommunityLease(new FactoryHubDO(state))
+    const todo = db.prepare("INSERT INTO factory_todos VALUES (?, ?, ?)")
+    const issue = db.prepare("INSERT INTO factory_issues VALUES (?, ?)")
+    const pull = db.prepare("INSERT INTO factory_pulls VALUES (?, ?)")
+    for (let n = 1000; n < 1000 + HYDRATION_WINDOW; n++) {
+      todo.run(`todo-${n}`, n, JSON.stringify({ id: `todo-${n}` }))
+      issue.run(n, JSON.stringify({ number: n }))
+      pull.run(n, JSON.stringify({ number: n }))
+    }
+    const hub = new FactoryHubDO(state)
+    for (const name of ["todo_draft", "issue_create", "pull_draft"]) {
+      await post(hub, "", {
+        jsonrpc: "2.0", id: 1, method: "tools/call",
+        params: { name, arguments: { title: "Newest item", branch: "demo" } }
+      }, lease)
+    }
+    const read = async (instance: FactoryHubDO) => {
+      const response = await instance.fetch(new Request("https://smithers.sh/api/factory"))
+      return await response.json() as Record<string, { title: string }[]>
+    }
+    const before = await read(hub)
+    const after = await read(new FactoryHubDO(state))
+    for (const key of ["todos", "issues", "pulls"]) {
+      expect(before[key]).toHaveLength(HYDRATION_WINDOW)
+      expect(before[key]?.[0]?.title).toBe("Newest item")
+      expect(after[key]).toEqual(before[key])
+    }
   })
 
   it("uses the durable stack tip even when another instance has advanced", async () => {
@@ -137,7 +170,16 @@ describe("FactoryHubDO changeset stack", () => {
     const before = await listChangesets(hub)
     const id = `cs-${String(before.at(-1)!.stackPosition + 1).padStart(2, "0")}`
     db.prepare("INSERT INTO factory_changesets VALUES (?, 0, ?)").run(id, JSON.stringify({ id, title: "existing" }))
-    await expect(propose(hub, lease, "Conflicting ID")).rejects.toThrow(/UNIQUE constraint/)
+    const conflict = await hub.fetch(new Request(MCP_URL, {
+      method: "POST",
+      headers: { authorization: `Bearer ${lease}` },
+      body: JSON.stringify({
+        jsonrpc: "2.0", id: 1, method: "tools/call",
+        params: { name: "changeset_propose", arguments: { title: "Conflicting ID", branch: "community/stack" } }
+      })
+    }))
+    expect(conflict.status).toBe(503)
+    expect(await conflict.json()).toEqual({ error: "hub_unavailable" })
     expect(storedChangesets()[0]?.title).toBe("existing")
     expect(await listChangesets(hub)).toEqual(before)
   })

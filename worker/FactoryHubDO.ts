@@ -1,5 +1,6 @@
 import { checkWorkerInput } from "../src/mcp/WorkerLimits.ts"
 import { searchHistory } from "../src/history/Search.ts"
+import { FACTORY_LIST_LIMIT as MAX_DO_HYDRATE_ROWS } from "../app/src/data/FactorySnapshot.ts"
 import { FACTORY_SNAPSHOT } from "../app/src/data/generatedSnapshot.ts"
 
 export interface SqlCursorLike {
@@ -77,7 +78,6 @@ const PKCE_VERIFIER_RE = /^[A-Za-z0-9._~-]{43,128}$/
 const MAX_DO_ARTIFACT_BYTES = 64 * 1024 // 64 KiB cap per artifact in DO SQLite
 const MAX_DO_UNTRUSTED_ARTIFACTS = 50
 const MAX_DO_UNTRUSTED_TOTAL_BYTES = 512 * 1024 // 512 KiB cumulative cap for untrusted blobs
-const MAX_DO_HYDRATE_ROWS = 200
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return v !== null && typeof v === "object" && !Array.isArray(v)
@@ -115,9 +115,12 @@ function constantTimeEqual(a: string, b: string): boolean {
 }
 
 function json(body: unknown, status = 200): Response {
+  // Pass only the server's code to the edge, without cloning or parsing tool responses.
+  const rpcError = isPlainObject(body) && body.jsonrpc === "2.0" && isPlainObject(body.error) ? body.error : null
   return new Response(JSON.stringify(body, null, 2), {
     status,
     headers: {
+      ...(typeof rpcError?.code === "number" ? { "x-factory-rpc-error": String(rpcError.code) } : {}),
       "content-type": "application/json; charset=utf-8",
       "cache-control": "no-store",
       "x-content-type-options": "nosniff"
@@ -483,8 +486,33 @@ export class FactoryHubDO {
   }
 
   async fetch(request: Request): Promise<Response> {
-    this.ensureSchema()
-    const url = new URL(request.url)
+    try {
+      this.ensureSchema()
+      const url = new URL(request.url)
+      if (request.method === "GET" && url.pathname === "/api/ready") {
+        // Resolve every required table and column even on warm instances. Each
+        // EXISTS reads at most one row and returns no stored values.
+        const row = this.sql?.exec(`
+          SELECT 1 AS ready,
+            EXISTS(SELECT digest, id, subject, trust_tier, scopes_json, pkce_challenge, expires_at, redeemed_at, revoked_at FROM one_time_tokens),
+            EXISTS(SELECT digest, lease_id, subject, trust_tier, scopes_json, expires_at, revoked_at FROM session_leases),
+            EXISTS(SELECT repo, created_at FROM waitlist_requests),
+            EXISTS(SELECT id, seq, data_json FROM factory_todos),
+            EXISTS(SELECT number, data_json FROM factory_issues),
+            EXISTS(SELECT id, stack_position, data_json FROM factory_changesets),
+            EXISTS(SELECT number, data_json FROM factory_pulls),
+            EXISTS(SELECT key, created_at, meta_json, content FROM factory_artifacts)
+        `).toArray()[0]
+        return new Response(null, { status: row?.ready === 1 ? 204 : 503 })
+      }
+      return await this.dispatch(request, url)
+    } catch {
+      // Never let exceptions containing SQL, bindings or stored values cross the object boundary.
+      return json({ error: "hub_unavailable" }, 503)
+    }
+  }
+
+  private async dispatch(request: Request, url: URL): Promise<Response> {
 
     if (request.method === "GET" && url.pathname === "/api/factory") {
       // Never expose private artifact metadata on the anonymous public endpoint.
@@ -889,6 +917,7 @@ export class FactoryHubDO {
             return item
           })
           this.todos.unshift(item)
+          if (this.sql && this.todos.length > MAX_DO_HYDRATE_ROWS) this.todos.pop()
           output = { todo: item }
           break
         }
@@ -938,6 +967,7 @@ export class FactoryHubDO {
             return issue
           })
           this.issues.unshift(issue)
+          if (this.sql && this.issues.length > MAX_DO_HYDRATE_ROWS) this.issues.pop()
           output = { issue }
           break
         }
@@ -1099,6 +1129,7 @@ export class FactoryHubDO {
             return pr
           })
           this.pulls.unshift(pr)
+          if (this.sql && this.pulls.length > MAX_DO_HYDRATE_ROWS) this.pulls.pop()
           output = { pull: pr }
           break
         }
@@ -1151,7 +1182,7 @@ export class FactoryHubDO {
           if (!proposed) {
             return json({ jsonrpc: "2.0", id, error: { code: -32602, message: "Changeset parent must be the current stack tip" } })
           }
-          this.changesets = proposed.stack
+          this.changesets = this.sql ? proposed.stack.slice(-MAX_DO_HYDRATE_ROWS) : proposed.stack
           output = { changeset: proposed.cs }
           break
         }

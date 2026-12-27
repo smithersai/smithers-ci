@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react"
 import { UI_SNAPSHOT as FACTORY_SNAPSHOT } from "./data/generatedSnapshot.ts"
+import { readBoard } from "./components/LiveFactory.ts"
 import { FactoryBoardView } from "./components/FactoryBoardView.tsx"
 import { HomeView, type RoleView } from "./components/HomeView.tsx"
 import { LighthouseAuditView } from "./components/LighthouseAuditView.tsx"
@@ -39,7 +40,7 @@ export function App() {
   const [wikiSlug, setWikiSlug] = useState<string>(initial.wikiSlug)
   const [role, setRole] = useState<RoleView>("maintainer")
   const [theme, setTheme] = useState<"dark" | "light">("dark")
-  const [todosCount, setTodosCount] = useState(FACTORY_SNAPSHOT.todos.length)
+  const [todosCount, setTodosCount] = useState<number | null>(preview ? FACTORY_SNAPSHOT.todos.length : null)
   const [showWaitlist, setShowWaitlist] = useState(false)
 
   useEffect(() => {
@@ -59,13 +60,9 @@ export function App() {
   useEffect(() => {
     if (preview) return
     let cancelled = false
-    void fetch("/api/factory")
-      .then(async (res) => {
-        if (!res.ok || !(res.headers.get("content-type") ?? "").includes("application/json")) return
-        const data = (await res.json()) as { todos?: unknown[] }
-        if (!cancelled && !boardReported.current && Array.isArray(data.todos)) setTodosCount(data.todos.length)
-      })
-      .catch(() => undefined)
+    void readBoard(FACTORY_SNAPSHOT.repository).then((board) => {
+      if (!cancelled && !boardReported.current && board) setTodosCount(board.todos.length)
+    })
     return () => { cancelled = true }
   }, [preview])
 
@@ -102,7 +99,7 @@ export function App() {
                 <span className="dim">smithersai /</span>
                 <strong>smithers-ci</strong>
               </div>
-              <span className={`pill ${FACTORY_SNAPSHOT.audit.gate.satisfied ? "pill-pass" : "pill-warn"}`}>Audit {auditScore}/100 ({FACTORY_SNAPSHOT.audit.policy.provenanceBadge})</span>
+              <span className={`pill ${FACTORY_SNAPSHOT.audit.gate.satisfied ? "pill-pass" : "pill-warn"}`}>Build audit {auditScore}/100 ({FACTORY_SNAPSHOT.audit.policy.provenanceBadge})</span>
               <a
                 className="pill"
                 href={FACTORY_SNAPSHOT.githubUrl}
@@ -169,7 +166,7 @@ export function App() {
               aria-current={tab === "factory" ? "page" : undefined}
               onClick={() => selectTab("factory")}
             >
-              Factory & TODOs <span className="tab-count">{todosCount}</span>
+              Factory & TODOs {todosCount !== null && <span className="tab-count">{todosCount} {preview ? "preview" : "shown"}</span>}
             </button>
             <button
               className="nav-tab"
