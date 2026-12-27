@@ -217,4 +217,48 @@ theorem reopen_breaks_invariant : ¬ LandedIffFolded
 theorem start_keeps_landed :
     step (run [.plan, .fold 0 7]) (.start 0) = run [.plan, .fold 0 7] := by decide
 
+/-- An edit at an unknown index cannot allocate a new commit. -/
+theorem update_missing (h : History) (i : Nat) (f : Commit → Commit)
+    (missing : h[i]? = none) : update h i f = h := by
+  induction h generalizing i with
+  | nil => simp [update]
+  | cons c cs ih =>
+    cases i with
+    | zero => simp at missing
+    | succ i =>
+      have tail : cs[i]? = none := by simpa using missing
+      simp [update, ih i tail]
+
+/-- Neither a fold nor a phase change shifts the plan's indices. -/
+theorem update_length (h : History) (i : Nat) (f : Commit → Commit) :
+    (update h i f).length = h.length := by
+  induction h generalizing i with
+  | nil => simp [update]
+  | cons c cs ih => cases i <;> simp [update, ih]
+
+/-- A replay of a known real commit is a no-op even at a different destination. -/
+theorem refold_ignored (h : History) (i j sha : Nat) (c : Commit)
+    (atIndex : h[i]? = some c) (member : sha ∈ c.folded) :
+    step h (.fold j sha) = h := by
+  by_cases known : seen h sha = true
+  · simp [step, known]
+  · exact False.elim (not_seen known atIndex member)
+
+/-- A fresh fold appends to the existing sequence and leaves every other position alone. -/
+theorem fresh_fold_local (h : History) (i sha : Nat) (c : Commit)
+    (atIndex : h[i]? = some c) (fresh : seen h sha = false) :
+    (step h (.fold i sha))[i]? = some ⟨.landed, c.folded ++ [sha]⟩ ∧
+    ∀ j : Nat, i ≠ j → (step h (.fold i sha))[j]? = h[j]? := by
+  constructor
+  · simp [step, fresh, get_update, atIndex, Commit.land]
+  · intro j different
+    simp [step, fresh, get_update, different]
+
+/-- Planning alone grows the history, including when a fold is refused. -/
+theorem step_size (h : History) (a : Intent) :
+    (step h a).length = h.length + (match a with | .plan => 1 | _ => 0) := by
+  cases a with
+  | fold i sha => by_cases known : seen h sha = true <;> simp [step, known, update_length]
+  | _ => simp [step, update_length]
+
 end SmithersCiFormal.MythicalHistory

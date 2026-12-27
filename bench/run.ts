@@ -8,6 +8,8 @@ import {
   runIncrementalReplay
 } from "../src/ci/ReplayEngine.ts"
 import { inventoryGithubWorkflows } from "../src/ci/WorkflowInventory.ts"
+import { analyzeRepositoryForCi, initializeRepository } from "../src/init/InitEngine.ts"
+import { generateLlmsTxt, loadWikiGraph, searchWiki } from "../src/wiki/WikiEngine.ts"
 import { SharedObjectStore } from "../src/store/ObjectStore.ts"
 import { signExecutionClaim, verifyExecutionTrust } from "../src/trust/ExecutionTrust.ts"
 
@@ -356,6 +358,43 @@ async function main(): Promise<void> {
         }
       )
     )
+
+    const wikiDir = join(repoRoot, "wiki")
+    const wiki = loadWikiGraph(wikiDir)
+    results.push(await runCase(
+      "wiki_graph_load", "Read the project wiki and rebuild its link index", warmup, iterations, () => {
+        const graph = loadWikiGraph(wikiDir)
+        if (!graph.pages.length || graph.digest !== wiki.digest || graph.brokenLinks.length) {
+          throw new Error("Unexpected wiki graph")
+        }
+      }
+    ))
+    results.push(await runCase(
+      "wiki_search_miss", "Scan all indexed wiki text for a query with no matches", warmup, iterations, () => {
+        if (searchWiki(wiki, "absent-marker-bench-493107").length) throw new Error("Expected no results")
+      }
+    ))
+    results.push(await runCase(
+      "wiki_llms_export", "Render the pre-indexed wiki as a documentation directory", warmup, iterations, () => {
+        const text = generateLlmsTxt(wiki)
+        if (!text.includes("/wiki/index)")) throw new Error("Missing wiki entry point")
+      }
+    ))
+    results.push(await runCase(
+      "init_workflow_plan", "Build a multi-agent acceleration plan from a workflow fixture", warmup, iterations, () => {
+        const plan = analyzeRepositoryForCi(fixtureRepo, { agents: ["agents", "claude", "codex"] })
+        if (plan.profile.totalWorkflowJobs !== 5 || !plan.installedSkills.length) throw new Error("Incomplete plan")
+      }
+    ))
+    const consumer = join(scratch, "consumer")
+    mkdirSync(consumer)
+    initializeRepository(consumer)
+    results.push(await runCase(
+      "init_check_installed", "Compare an installed consumer project with the generated plan", warmup, iterations, () => {
+        const check = initializeRepository(consumer, { checkOnly: true })
+        if (!check.ok || check.outOfDate.length) throw new Error("Unexpected drift in installed fixture")
+      }
+    ))
 
     const report: BenchmarkReport = {
       suite: "smithers-ci",
