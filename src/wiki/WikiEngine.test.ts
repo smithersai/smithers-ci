@@ -78,3 +78,20 @@ it("finds summary-only matches with a trimmed, case-insensitive query", () => {
 
   expect(searchWiki(graph, "  bAcKpReSsUrE  ")).toEqual([page])
 })
+
+it("resolves escaped aliases in tables and indexes their backlinks", () => {
+  const dir = mkdtempSync(join(tmpdir(), "wiki-table-"))
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+  writeFileSync(join(dir, "index.md"), "| Page |\n| --- |\n| [[next\\|Next page]] |")
+  writeFileSync(join(dir, "next.md"), "# Next\n## More Info")
+  const graph = loadWikiGraph(dir)
+  expect(graph.brokenLinks).toEqual([])
+  expect(graph.pages.find((p) => p.slug === "next")?.backlinks).toEqual(["index"])
+  const html = renderToStaticMarkup(createElement(WikiView, {
+    snapshot: { wiki: graph } as UiFactorySnapshot,
+    selectedSlug: "index"
+  }))
+  expect(html.match(/<td>/g)).toHaveLength(1)
+  expect(html).toContain("[[Next page]]")
+  expect(wikiLink("next#More Info\\|More")).toEqual({ slug: "next", anchor: "more-info", label: "More" })
+})

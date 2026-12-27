@@ -1,5 +1,17 @@
 import type { AuditCategorySummary, AuditCheck, BackpressureAuditReport } from "./AuditEngine.ts"
 
+const LIGHT_PALETTE = `  --bg: #f8faf9;
+  --surface: #ffffff;
+  --surface-2: #f1f5f3;
+  --text: #0f1715;
+  --muted: #4b5c56;
+  --line: #dce4e0;
+  --lh-pass: #0c9f59;
+  --lh-avg: #d97706;
+  --lh-fail: #dc2626;
+  --accent: #0b6e5b;
+  --base-bar: #94a3b8;`
+
 const ENTITIES: Readonly<Record<string, string>> = {
   "&": "&amp;",
   "<": "&lt;",
@@ -144,7 +156,9 @@ export function renderLighthouseHtml(report: BackpressureAuditReport): string {
     .map((step) => {
       const basePct = ((step.baselineMs / maxBaseline) * 100).toFixed(1)
       const cachePct = ((step.cachedMs / maxBaseline) * 100).toFixed(1)
-      const ratio = step.cachedMs > 0 ? (step.baselineMs / step.cachedMs).toFixed(1) : "1.0"
+      const ratio = step.cachedMs > 0
+        ? `${(step.baselineMs / step.cachedMs).toFixed(1)}x`
+        : step.baselineMs > 0 ? "n/a" : "1.0x"
       return `
       <tr>
         <td><code>${escapeHtml(step.name)}</code></td>
@@ -156,7 +170,7 @@ export function renderLighthouseHtml(report: BackpressureAuditReport): string {
         </td>
         <td class="num">${(step.baselineMs / 1000).toFixed(2)}s</td>
         <td class="num ok">${(step.cachedMs / 1000).toFixed(2)}s</td>
-        <td class="num">${ratio}x</td>
+        <td class="num">${ratio}</td>
       </tr>`
     })
     .join("\n")
@@ -198,17 +212,7 @@ export function renderLighthouseHtml(report: BackpressureAuditReport): string {
   --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 #lh-light-mode:checked ~ .page-bg {
-  --bg: #f8faf9;
-  --surface: #ffffff;
-  --surface-2: #f1f5f3;
-  --text: #0f1715;
-  --muted: #4b5c56;
-  --line: #dce4e0;
-  --lh-pass: #0c9f59;
-  --lh-avg: #d97706;
-  --lh-fail: #dc2626;
-  --accent: #0b6e5b;
-  --base-bar: #94a3b8;
+${LIGHT_PALETTE}
 }
 * { box-sizing: border-box; }
 body { margin: 0; font: 15px/1.55 var(--sans); }
@@ -279,7 +283,12 @@ th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: u
 .wf-cache { background: var(--lh-pass); }
 @media print {
   .theme-toggle, .filter-bar { display: none; }
-  .page-bg { background: #ffffff; color: #0f1715; }
+  .page-bg {
+${LIGHT_PALETTE}
+    color-scheme: light;
+    background: #ffffff;
+    color: var(--text);
+  }
   .category-card, .hero-panel { break-inside: avoid; border-color: #cbd5e1; }
 }
 </style>

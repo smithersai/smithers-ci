@@ -1,5 +1,6 @@
 export function wikiLink(source: string) {
-  const [target = "", label] = source.split("|")
+  // Obsidian table cells escape the alias separator.
+  const [target = "", label] = source.split(/\\?\|/)
   const [slug = "", anchor = ""] = target.split("#")
   return {
     slug: slug.trim().toLowerCase(),

@@ -458,6 +458,7 @@ export function runBackpressureAudit(options: AuditRunOptions): BackpressureAudi
     evidence: [
       `Current execution tier: ${options.execution.effectiveTier} (${options.execution.actor})`,
       `Gate satisfaction eligible: ${policy.canSatisfyGates ? "yes" : "no (untrusted local/community preview)"}`,
+      ...(trustModuleExists ? [] : ["Missing src/trust/ExecutionTrust.ts"]),
       ...(options.execution.downgraded && options.execution.downgradeReason
         ? [`Downgraded: ${options.execution.downgradeReason}`]
         : [])
@@ -694,7 +695,13 @@ export function runBackpressureAudit(options: AuditRunOptions): BackpressureAudi
   const wfInventory = wfMeasured.value.inv
   const mirrorReleaseExists = wfMeasured.value.mirrorReleaseExists
   const untrustedPrExists = wfMeasured.value.untrustedPrExists
-  const workflowsHealthy = mirrorReleaseExists && untrustedPrExists && wfInventory.untrustedSafe
+  const missingWorkflows: string[] = []
+  if (!mirrorReleaseExists) missingWorkflows.push("smithers-mirror-release.yml")
+  if (!untrustedPrExists) missingWorkflows.push("untrusted-pr-check.yml")
+  const workflowsHealthy = missingWorkflows.length === 0 && wfInventory.untrustedSafe
+  const workflowIssues: string[] = []
+  if (missingWorkflows.length > 0) workflowIssues.push(`Missing ${missingWorkflows.join(", ")}`)
+  if (wfInventory.totalSecurityFindings > 0) workflowIssues.push(`${wfInventory.totalSecurityFindings} findings`)
   audits.push({
     id: "github-mirror-release-pipeline",
     category: "release-cloud",
@@ -705,7 +712,7 @@ export function runBackpressureAudit(options: AuditRunOptions): BackpressureAudi
     weight: 3,
     displayValue: workflowsHealthy
       ? `${wfInventory.workflows.length} workflows / ${wfInventory.totalJobs} jobs, no static findings`
-      : `${wfInventory.totalSecurityFindings} findings`,
+      : workflowIssues.join(" / "),
     durationMs: wfMeasured.durationMs,
     evidence: [
       `Inventoried ${wfInventory.workflows.length} workflows (${wfInventory.totalJobs} jobs, ${wfInventory.totalSteps} steps)`,
