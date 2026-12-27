@@ -1,7 +1,7 @@
 {
   "apiVersion": 1,
   "id": "repository",
-  "summary": "Smithers CI: kernel-recorded incremental CI, Lighthouse backpressure audits, shared cloud object store, Cloud MCP, Wiki, and Mythical History.",
+  "summary": "Smithers CI Factory simulator for incremental replay, Lighthouse previews, Cloud MCP, the wiki and Mythical History.",
   "contributes": {
     "triggers": [
       {
@@ -41,7 +41,7 @@
       {
         "on": "manual",
         "flow": "release",
-        "title": "Cut & Publish Release"
+        "title": "Release dry run"
       },
       {
         "on": "cron",
@@ -76,8 +76,8 @@
   "flows": [
     {
       "id": "ci",
-      "summary": "Run fast-check, trust checks, wiki check, home check, and Lighthouse audit.",
-      "description": "Trusted Smithers Cloud CI gate running inside controlled Cloudflare job machines.",
+      "summary": "Run fast-check, validate the wiki, home page and history, and generate a Lighthouse preview.",
+      "description": "The checks run in Smithers Cloud. A successful preview cannot certify a merge.",
       "featured": true,
       "kind": "ts",
       "path": ".smithers/flows/ci/flow.ts",
@@ -88,8 +88,8 @@
     },
     {
       "id": "audit",
-      "summary": "Generate the 6-category Lighthouse backpressure report and upload to the shared object store.",
-      "description": "Scores correctness, cache speed, security trust isolation, formal/fuzz assurance, wiki freshness, and cloud release readiness.",
+      "summary": "Generate a six-category Lighthouse preview in the local object store.",
+      "description": "Exports JSON and HTML reports to .smithers/reports/ for inspection.",
       "featured": true,
       "kind": "ts",
       "path": ".smithers/flows/audit/flow.ts",
@@ -100,8 +100,8 @@
     },
     {
       "id": "docs-publish",
-      "summary": "Publish the personalized Factory UI, Obsidian wiki, and Lighthouse audit report.",
-      "description": "Automatically triggered when Smithers Cloud merges to GitHub main.",
+      "summary": "Validate the wiki, history and home page, then build the Factory UI.",
+      "description": "Runs on main pushes. The separate GitHub mirror workflow handles deployment when configured.",
       "featured": true,
       "kind": "ts",
       "path": ".smithers/flows/docs-publish/flow.ts",
@@ -112,8 +112,8 @@
     },
     {
       "id": "release",
-      "summary": "Verify trusted Lighthouse gate >= 90 and publish verified release artifacts.",
-      "description": "Packs tarballs, validates provenance, publishes to npm, and updates GitHub Releases.",
+      "summary": "Run full-check and inspect the simulator package with an npm pack dry run.",
+      "description": "Runs npm pack --dry-run after the checks. GitHub handles tagged demo releases separately.",
       "featured": true,
       "kind": "ts",
       "path": ".smithers/flows/release/flow.ts",
@@ -136,8 +136,8 @@
     },
     {
       "id": "mythical-history",
-      "summary": "Verify linear Mythical History stack and deterministic git-ref export manifest.",
-      "description": "Folds merged commits and checks idempotence and epic ordering.",
+      "summary": "Verify the existing history and export its deterministic manifest.",
+      "description": "Checks the history seed and writes history/manifest.json. Folding new commits is a separate operation.",
       "featured": true,
       "kind": "ts",
       "path": ".smithers/flows/mythical-history/flow.ts",
@@ -160,8 +160,8 @@
     },
     {
       "id": "untrusted-replay",
-      "summary": "Run community replay inside an isolated Cloudflare Sandbox with read-only cache access.",
-      "description": "Encourages open community testing while structurally blocking cache poisoning and gate bypass.",
+      "summary": "Simulate cache reuse and run an untrusted audit in an isolated Cloudflare Sandbox.",
+      "description": "Report cache comparisons and mismatches separately from the Lighthouse preview score.",
       "featured": true,
       "kind": "mdx",
       "path": ".smithers/flows/untrusted-replay/flow.mdx",

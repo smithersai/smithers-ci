@@ -17,6 +17,7 @@ const initInputs = [
 const appInputs = ["app/index.html", "app/public/favicon.svg", "app/src/**/*", "app/vite.config.ts"]
 const checkInputs = [
   ...snapshotInputs, ...initInputs, ...appInputs, ".gitignore", ".github/**/*.yml", "worker/**/*.ts",
+  ".smithers/FACTORY.ts", ".smithers/flows/**/*.ts", ".smithers/workflows/**/*.ts",
   "scripts/**/*.ts", "verify/property.ts", "verify/replay-flags.txt", "vitest.config.ts", "bench/**/*.ts"
 ]
 

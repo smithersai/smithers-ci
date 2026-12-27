@@ -1,12 +1,13 @@
 ---
 id: untrusted-replay
 title: Isolated Community Sandbox Replay
-summary: Run untrusted community replay benchmarks inside an isolated Cloudflare Sandbox with read-only cache access.
+summary: Simulate cache reuse and run an untrusted audit in an isolated Cloudflare Sandbox.
 ---
 
 # Isolated Community Sandbox Replay
 
-1. Verify that no host secrets, write tokens, or maintainer credentials enter the sandbox.
-2. Allow read-only access to the shared Smithers Cloud object store (`https://build.smithers.sh`) for fast warm cache hits.
-3. Run `bun run audit:untrusted` and store the resulting Lighthouse report strictly under `untrusted/<actor>/<sha>/`.
-4. Return the preview score and diagnostics clearly labeled `UNTRUSTED COMMUNITY`.
+1. Use an isolated Cloudflare Sandbox without host secrets, shared cache write access or maintainer credentials.
+2. Run `bun run replay:untrusted -- --json` at the repository root. This simulator reads the local object store under `.smithers/object-store/`.
+3. Report the revision, `mode`, `comparisons` and `mismatches`. If there were zero comparisons, say that no cached results were compared. A simulation cannot establish real suite parity or speedup. Preserve any failure and identify the affected targets.
+4. Run `bun run audit:untrusted` separately. Inspect the JSON and HTML exports in `.smithers/reports-untrusted/`. Keep stored artifacts under `untrusted/<actor>/<sha>/`.
+5. Label the results `UNTRUSTED COMMUNITY`. Report the preview score, gate status and failures separately from replay. Neither result can certify a merge.

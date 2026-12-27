@@ -77,7 +77,8 @@ try {
   assert.match(checkOut, /CHECK PASSED/)
   // npm marks bins executable on install. A tarball unpacked any other way keeps the packed mode, so pack it executable.
   if (process.platform !== "win32") {
-    execFileSync("tar", ["-xzf", tarball, "-C", work])
+    // Preserve the archive mode even when an agent runs with a restrictive umask.
+    execFileSync("tar", ["-xzpf", tarball, "-C", work])
     const packedBin = join(work, "package", manifest.bin[manifest.name])
     assert.equal(statSync(packedBin).mode & 0o111, 0o111, "packed bin must be executable")
     assert.match(execFileSync(packedBin, ["--help"], { cwd: consumer, encoding: "utf8" }), /smithers-ci audit/)

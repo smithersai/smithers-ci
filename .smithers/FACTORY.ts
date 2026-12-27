@@ -7,7 +7,7 @@
  */
 export const factory = {
   summary:
-    "Smithers CI: kernel-recorded incremental CI, Lighthouse backpressure audits, shared cloud object store, authenticated Cloud MCP, Obsidian wiki, and Mythical History.",
+    "Smithers CI Factory simulator for incremental replay, Lighthouse previews, Cloud MCP, the wiki and Mythical History.",
   maintainers: ["roninjin10"],
   mcpEndpoint: "https://smithers.sh/smithersai/smithers-ci/mcp",
   objectStore: "https://build.smithers.sh",
@@ -30,32 +30,32 @@ export const factory = {
   mirror: {
     source: "https://smithers.sh/smithersai/smithers-ci",
     github: "https://github.com/smithersai/smithers-ci",
-    onMergeToMain: ["audit", "docs-publish", "wiki-refresh", "mythical-history", "release"]
+    onMergeToMain: ["ci", "docs-publish"]
   },
   flows: [
     {
       id: "ci",
       path: ".smithers/flows/ci/flow.ts",
       featured: true,
-      summary: "Run strict typecheck, security tests, wiki check, home check, and Lighthouse backpressure audit."
+      summary: "Run fast-check, validate the wiki, home page and history, and generate a Lighthouse preview."
     },
     {
       id: "audit",
       path: ".smithers/flows/audit/flow.ts",
       featured: true,
-      summary: "Generate the 6-category Lighthouse backpressure audit report and upload it to the shared object store."
+      summary: "Generate a six-category Lighthouse preview in the local object store."
     },
     {
       id: "release",
       path: ".smithers/flows/release/flow.ts",
       featured: true,
-      summary: "Pack tarballs, verify trusted Lighthouse score >= 90, publish to npm with provenance, and cut a GitHub Release."
+      summary: "Run full-check and inspect the simulator package with an npm pack dry run."
     },
     {
       id: "docs-publish",
       path: ".smithers/flows/docs-publish/flow.ts",
       featured: true,
-      summary: "Publish the personalized Factory UI, Obsidian wiki, llms.txt, and Lighthouse audit report to ci.smithers.sh."
+      summary: "Validate the wiki, history and home page, then build the Factory UI."
     },
     {
       id: "wiki",
@@ -67,7 +67,7 @@ export const factory = {
       id: "mythical-history",
       path: ".smithers/flows/mythical-history/flow.ts",
       featured: true,
-      summary: "Fold merged commits into the linear Mythical History stack and verify the deterministic export manifest."
+      summary: "Verify the existing history and export its deterministic manifest."
     },
     {
       id: "pr-triage",
@@ -79,7 +79,7 @@ export const factory = {
       id: "untrusted-replay",
       path: ".smithers/flows/untrusted-replay/flow.mdx",
       featured: true,
-      summary: "Run community replay benchmarks inside an isolated Cloudflare Sandbox with read-only cache access."
+      summary: "Simulate cache reuse and run an untrusted audit in an isolated Cloudflare Sandbox."
     },
     {
       id: "ci-accelerate",
