@@ -1,0 +1,236 @@
+{
+ "corpus": "tj/commander.js 26e3ba3..6d7d114, first parents, node --test",
+ "node": "v22.24.0",
+ "jobs": 3,
+ "machine": "Linux, 4 shared cores",
+ "note": "stepKey is a model: a hit costs 0 and recording is free. The rest are direct runs, one per commit.",
+ "wrongVerdicts": 0,
+ "failingInHistory": 0,
+ "coldSeconds": [
+  {
+   "direct": 4.33,
+   "fileKeys": 6.35,
+   "functionKeys": 5.73
+  },
+  {
+   "direct": 2.83,
+   "fileKeys": 4.85,
+   "functionKeys": 4.42
+  }
+ ],
+ "all": {
+  "commits": 69,
+  "totalSeconds": {
+   "direct": 234.1,
+   "stepKey": 72.3,
+   "fileKeys": 136.8,
+   "functionKeys": 91.8
+  },
+  "medianSeconds": {
+   "direct": 3.2,
+   "stepKey": 0.0,
+   "fileKeys": 1.02,
+   "functionKeys": 1.0
+  },
+  "functionToDirect": {
+   "best": 0.19,
+   "median": 0.3,
+   "worst": 1.42
+  },
+  "testFiles": {
+   "total": 7525,
+   "ranFileKeys": 1815,
+   "ranFunctionKeys": 613
+  }
+ },
+ "stepKeyMissed": {
+  "commits": 20,
+  "totalSeconds": {
+   "direct": 72.3,
+   "stepKey": 72.3,
+   "fileKeys": 88.6,
+   "functionKeys": 43.5
+  },
+  "medianSeconds": {
+   "direct": 3.38,
+   "stepKey": 3.38,
+   "fileKeys": 4.85,
+   "functionKeys": 1.7
+  },
+  "functionToDirect": {
+   "best": 0.19,
+   "median": 0.53,
+   "worst": 1.42
+  },
+  "testFiles": {
+   "total": 2183,
+   "ranFileKeys": 1766,
+   "ranFunctionKeys": 564
+  }
+ },
+ "fileKeysRerunAll": {
+  "commits": 16,
+  "totalSeconds": {
+   "direct": 56.7,
+   "stepKey": 56.7,
+   "fileKeys": 82.8,
+   "functionKeys": 37.8
+  },
+  "medianSeconds": {
+   "direct": 3.53,
+   "stepKey": 3.53,
+   "fileKeys": 4.97,
+   "functionKeys": 1.78
+  },
+  "functionToDirect": {
+   "best": 0.25,
+   "median": 0.58,
+   "worst": 1.42
+  },
+  "testFiles": {
+   "total": 1746,
+   "ranFileKeys": 1745,
+   "ranFunctionKeys": 543
+  }
+ },
+ "fileKeysRerunAllCommits": [
+  {
+   "commit": "3f00f5bc8",
+   "direct": 4.0,
+   "functionKeys": 1.02,
+   "ran": 1,
+   "of": 110
+  },
+  {
+   "commit": "0ea3bb3e8",
+   "direct": 4.47,
+   "functionKeys": 2.91,
+   "ran": 21,
+   "of": 110
+  },
+  {
+   "commit": "373f660f6",
+   "direct": 3.4,
+   "functionKeys": 4.82,
+   "ran": 109,
+   "of": 109
+  },
+  {
+   "commit": "9098b4863",
+   "direct": 3.66,
+   "functionKeys": 0.91,
+   "ran": 1,
+   "of": 109
+  },
+  {
+   "commit": "6df9b68b7",
+   "direct": 4.16,
+   "functionKeys": 1.1,
+   "ran": 1,
+   "of": 109
+  },
+  {
+   "commit": "225abe37c",
+   "direct": 4.02,
+   "functionKeys": 5.45,
+   "ran": 109,
+   "of": 109
+  },
+  {
+   "commit": "a6bcd2ec1",
+   "direct": 3.83,
+   "functionKeys": 1.74,
+   "ran": 24,
+   "of": 109
+  },
+  {
+   "commit": "234b14524",
+   "direct": 3.08,
+   "functionKeys": 2.48,
+   "ran": 35,
+   "of": 109
+  },
+  {
+   "commit": "a9f06ddfe",
+   "direct": 2.99,
+   "functionKeys": 3.86,
+   "ran": 85,
+   "of": 109
+  },
+  {
+   "commit": "130cf3a9d",
+   "direct": 2.82,
+   "functionKeys": 1.82,
+   "ran": 6,
+   "of": 109
+  },
+  {
+   "commit": "2b51b9a94",
+   "direct": 3.73,
+   "functionKeys": 1.01,
+   "ran": 1,
+   "of": 109
+  },
+  {
+   "commit": "6320660fc",
+   "direct": 3.14,
+   "functionKeys": 1.61,
+   "ran": 6,
+   "of": 109
+  },
+  {
+   "commit": "46c6f6b12",
+   "direct": 3.18,
+   "functionKeys": 2.53,
+   "ran": 33,
+   "of": 109
+  },
+  {
+   "commit": "1536d5bb9",
+   "direct": 4.07,
+   "functionKeys": 1.07,
+   "ran": 2,
+   "of": 109
+  },
+  {
+   "commit": "2e76741f4",
+   "direct": 3.37,
+   "functionKeys": 4.56,
+   "ran": 108,
+   "of": 109
+  },
+  {
+   "commit": "a5a7dc084",
+   "direct": 2.76,
+   "functionKeys": 0.88,
+   "ran": 1,
+   "of": 109
+  }
+ ],
+ "mutants": {
+  "units": 109,
+  "kept": 108,
+  "mutants": 151,
+  "killed": 123,
+  "failures": 1272,
+  "stale": 0,
+  "brokenStale": 1259,
+  "reuseAllStale": 1272,
+  "functionRan": 5140,
+  "fileRan": 16459,
+  "possible": 16459,
+  "missed": []
+ },
+ "mutantsStoppedByTimeLimit": {
+  "note": "seed 4044, no controls; 25 spots shared with the run above",
+  "mutants": 169,
+  "killed": 144,
+  "failures": 1189,
+  "stale": 0
+ },
+ "originalReplayEngineOnABrokenTree": {
+  "trueExitCode": 1,
+  "reportedExitCode": 0,
+  "reportedSpeedup": 7.14
+ }
+}
