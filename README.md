@@ -149,6 +149,20 @@ The Factory UI and the worker read `app/src/data/generatedSnapshot.ts`. That mod
 
 The tarball includes the compiled CLI and library. The UI ships separately with the Worker. Run `bun install --frozen-lockfile` and `bun run check:package` to build and test the tarball in `dist/npm/`. The check installs it in a fresh project, verifies each public export and its declarations, and runs CLI help and inventory. It also runs the wiki, history and home checks in that project, which has none of those files, and runs the bin straight from the unpacked tarball. Add `--offline` to `node scripts/check-package.mjs` to install from the npm cache.
 
+## Check replay accounting
+
+Run these commands after installing dependencies and the Lean toolchain pinned in `verify/lean`.
+
+```sh
+(cd verify/lean && lake build)
+verify/lean/.lake/build/bin/Oracle replay | diff -u verify/replay-flags.txt -
+PROPERTY_SEED=20261224 PROPERTY_CASES=32 bun run test -- ReplayEngine.property.test.ts
+```
+
+Lean proves that hits and misses partition any list of outcomes, written and blocked entries partition misses, and mismatches never exceed hits or occur with parity disabled. The diff should be empty. The property test uses those same 20 flag rows to check production replay against temporary stores, including differing payloads and nonzero exit codes. The proof assumes the cache outcomes and write policy as inputs. Runtime tests check how the engine classifies and reports them.
+
+To replay a failing random case, keep the printed seed and replace `PROPERTY_CASES` with `PROPERTY_CASE` set to its zero-based index. Fixed examples always run first.
+
 ## Verification and replay measurements
 
 Cloudflare Linux sample from the verification run on December 6, 2026. Timings measure local object-store replay with alternating fresh and populated stores. They exclude target execution and network latency.

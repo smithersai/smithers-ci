@@ -33,7 +33,7 @@ describe("app shell", () => {
 it("declares the source inputs consumed by snapshot generation, tests and package verification", () => {
   const { test, typecheck, buildUi, checkPackage, ci } = Package.targets
   const covers = (inputs: readonly string[], path: string) => inputs.some((pattern) => matchesGlob(path, pattern))
-  for (const path of ["verify/property.ts", ".agents/skills/example/SKILL.md", ".smithers/flows/ci-verify/flow.mdx",
+  for (const path of ["verify/property.ts", "verify/replay-flags.txt", ".agents/skills/example/SKILL.md", ".smithers/flows/ci-verify/flow.mdx",
     "app/index.html", "app/public/favicon.svg", "app/vite.config.ts", "PACKAGE.ts"]) {
     expect(covers(test.inputs, path), path).toBe(true)
   }

@@ -12,5 +12,6 @@ cp -R src/{trust,ci} "$scratch/src/"
 echo '// drift' >> "$scratch/src/trust/ExecutionTrust.ts"
 (cd "$scratch" && ! python3 verify/smt/run_smt_suite.py --check > negative 2>&1 && grep -q 'ExecutionTrust.ts drifted' negative)
 (cd verify/lean && lake build)
+verify/lean/.lake/build/bin/Oracle replay | diff -u verify/replay-flags.txt -
 verify/lean/.lake/build/bin/Oracle | node verify/fuzz.ts
 node verify/bench.ts

@@ -2,6 +2,8 @@ name = "verification"
 defaultTargets = ["Oracle"]
 [[lean_lib]]
 name = "Policy"
+[[lean_lib]]
+name = "Replay"
 [[lean_exe]]
 name = "Oracle"
 root = "Main"
