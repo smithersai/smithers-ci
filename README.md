@@ -193,3 +193,14 @@ Cloudflare Linux sample from the verification run on December 6, 2026. Timings m
 | Warm replay | `node verify/bench.ts` | Median 1.178 ms, p95 1.838 ms, p99 2.116 ms, IQR 0.306 ms |
 
 The Lean cache theorem assumes a collision-free hash on canonical input records. The dependency check validates the rank order in PACKAGE.ts. The oracle compares write permissions after claim verification. Run `bun run full-check` for the application tests and packaging checks.
+
+## Checking the documented behavior
+
+In an empty project, `init --print` and `init --dry-run` leave the directory empty.
+The CLI tests check that `init --check` fails there and succeeds after `init` writes the skills and workflows.
+Asking for `init --force --help` preserves a hand-written workflow.
+
+After installing dependencies, run `bun run full-check` from the repository root.
+
+See [consumer-project.test.ts](src/cli/consumer-project.test.ts).
+Update this page in the same change as a [linked test](.smithers/doc-tests.json).

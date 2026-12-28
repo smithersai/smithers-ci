@@ -50,7 +50,7 @@ Replay hashes files in a stable checkout. The component checks assume no concurr
 | `app/src/components/WikiView.tsx` | ca8313ab69f5d43d6d7e73df94640a7baf18a1a9efb7489424ad682291da4872 | [ARG] Render link aliases as text and use the parsed slug and anchor for local navigation. WikiEngine.test.ts checks the rendered alias, anchor normalization and missing-page recovery link. |
 | `app/src/data/FactorySnapshot.ts` | a0ddbe0183f50d894b3c1bfa5be92cbb63cdf45c23d7d2ec816256d169e06248 | [ARG] Render public snapshot data without granting execution authority. Keep FACTORY_LIST_LIMIT aligned with the Worker response window. |
 | `app/src/main.tsx` | 4a681ce9bc5026034bbed79d383504cc388a63dae16174b1f75adb6065d0c9b8 | [TEST] audit-cli.test.ts checks ambient secret exclusion from reports |
-| `.github/workflows/ci.yml` | 3dcf4949e0653bec2006bfd8b96b80a7e77297a6d1df6dcc622a39c569e20e03 | [ARG] Check trigger scope, checkout credentials and secret availability |
+| `.github/workflows/ci.yml` | b2faad1600e076250ff32cbe645a3e4881e9af41bbe0144e5a9fe0b845fad23b | [ARG] Read-only docs jobs discard checkout credentials. Only the pinned review action on a main push receives the API key after both checks pass. |
 | `.github/workflows/fuzz.yml` | 569ad5e0647cdb165e030d84f800eef08035d47bcc0a0d3e77e33b6e5e730293 | [ARG] Check trigger scope, checkout credentials and secret availability |
 | `.github/workflows/smithers-mirror-release.yml` | e32683f1f6ae361cf684878404c5c73eb14b8d0881331163330fcf2f1d2bcaeb | [ARG] Check trigger scope, checkout credentials and secret availability |
 | `.github/workflows/untrusted-pr-check.yml` | 93faddf30ce60d3dfb3400ba4822a2f8ef88594a2a645ba0d069a37a9bb432e5 | [ARG] Check trigger scope, checkout credentials and secret availability |

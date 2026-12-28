@@ -43,8 +43,8 @@
           "push"
         ],
         "handlesUntrustedPrs": true,
-        "jobsCount": 1,
-        "stepsCount": 5,
+        "jobsCount": 3,
+        "stepsCount": 12,
         "hasConcurrencyCancel": true,
         "splitCandidates": [
           "fast-check + medium-check + build:ui"
@@ -125,8 +125,8 @@
         "securityFindings": []
       }
     ],
-    "totalWorkflowJobs": 8,
-    "totalWorkflowSteps": 38,
+    "totalWorkflowJobs": 10,
+    "totalWorkflowSteps": 45,
     "totalSecurityFindings": 0,
     "workflowsMissingConcurrency": [],
     "tsconfigStrict": true,
@@ -228,7 +228,7 @@
       "gateMechanism": "`smithers-ci inventory` static workflow trust-boundary audit + `.smithers/flows/ci-verify/flow.mdx`.",
       "statusInRepo": "recommended_gate",
       "evidence": [
-        "Scanned 6 GitHub workflow(s) (8 jobs) with 0 untrusted secret or persist-credentials findings."
+        "Scanned 6 GitHub workflow(s) (10 jobs) with 0 untrusted secret or persist-credentials findings."
       ],
       "estimatedCachedCost": "< 50ms",
       "falsePositiveGuard": "Pure deterministic static parse of workflow triggers, secret references, and checkout flags with exact file:job diagnostics."
