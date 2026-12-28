@@ -110,6 +110,7 @@ describe("FactoryState", () => {
     }, agentExec)
     for (const invalid of ["missing", original[0]!.id, `cs-${String(tip.stackPosition + 1).padStart(2, "0")}`]) {
       expect(() => propose(invalid)).toThrow(/stack tip/)
+      expect(() => propose(invalid)).toThrow(expect.objectContaining({ name: "FactoryActionError", code: "invalid", httpStatus: 400 }))
     }
     expect(factory.listChangesets()).toEqual(original)
     expect(propose(tip.id).parentId).toBe(tip.id)
@@ -134,5 +135,39 @@ describe("FactoryState", () => {
     // Maintainer CAN merge trusted PR #101
     const merged = factory.mergePull(101, maintainerPerson)
     expect(merged.state).toBe("merged")
+  })
+
+  const maintainer = () => verifyExecutionTrust(
+    signExecutionClaim(
+      {
+        tier: "trusted:maintainer",
+        callerKind: "person",
+        actor: "roninjin10",
+        repository: "smithersai/smithers-ci",
+        commitSha: SHA,
+        issuedAt: "2026-11-27T07:55:00.000Z",
+        expiresAt: "2026-11-27T08:30:00.000Z"
+      },
+      SECRET
+    ),
+    { signingSecret: SECRET, now: () => NOW }
+  )
+  const conflict = () => expect.objectContaining({ name: "FactoryActionError", code: "invalid", httpStatus: 409 })
+
+  it("does not move started or completed TODOs back to committed", () => {
+    const factory = new FactoryState()
+    const before = [...factory.listTodos()]
+    for (const id of ["todo-2", "todo-3"]) {
+      expect(() => factory.commitTodo(id, maintainer()), id).toThrow(conflict())
+    }
+    expect(factory.listTodos()).toEqual(before)
+  })
+
+  it("merges a pull request only while it is open", () => {
+    const factory = new FactoryState()
+    factory.mergePull(101, maintainer())
+    const before = [...factory.listPulls()]
+    expect(() => factory.mergePull(101, maintainer())).toThrow(conflict())
+    expect(factory.listPulls()).toEqual(before)
   })
 })

@@ -99,6 +99,9 @@ export class MythicalHistorySequencer {
   apply(intent: HistoryIntent): { readonly ok: true; readonly seq: number } | { readonly ok: false; readonly refusal: string } {
     switch (intent.type) {
       case "epic.add": {
+        if (!intent.id.trim()) {
+          return { ok: false, refusal: "empty epic identifier" }
+        }
         if (this.epics.some((e) => e.id === intent.id)) {
           return { ok: false, refusal: `epic ${intent.id} already exists` }
         }

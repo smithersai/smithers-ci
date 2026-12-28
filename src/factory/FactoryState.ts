@@ -460,7 +460,11 @@ export class FactoryState {
     if (idx === -1) {
       throw new FactoryActionError("not_found", `TODO ${id} not found`, 404)
     }
-    const updated: TodoItem = { ...this.todos[idx]!, status: "committed" }
+    const todo = this.todos[idx]!
+    if (todo.status === "in_progress" || todo.status === "done") {
+      throw new FactoryActionError("invalid", `TODO ${id} is already ${todo.status}`, 409)
+    }
+    const updated: TodoItem = { ...todo, status: "committed" }
     this.todos[idx] = updated
     return updated
   }
@@ -526,7 +530,7 @@ export class FactoryState {
   ): ChangesetRecord {
     const parentId = this.changesets.at(-1)?.id ?? null
     if (input.parentId !== undefined && input.parentId !== parentId) {
-      throw new Error("Changeset parent must be the current stack tip")
+      throw new FactoryActionError("invalid", "Changeset parent must be the current stack tip", 400)
     }
     const receiptValid =
       execution.trusted &&
@@ -621,6 +625,9 @@ export class FactoryState {
       throw new FactoryActionError("not_found", `Pull request #${number} not found`, 404)
     }
     const pr = this.pulls[idx]!
+    if (pr.state !== "open") {
+      throw new FactoryActionError("invalid", `Pull request #${number} is already ${pr.state}`, 409)
+    }
     const targetSha = expectedHeadSha ? expectedHeadSha.trim().toLowerCase() : pr.headCommitSha
     if (expectedHeadSha && targetSha !== pr.headCommitSha.toLowerCase()) {
       throw new FactoryActionError(

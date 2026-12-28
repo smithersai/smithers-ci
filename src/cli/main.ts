@@ -607,7 +607,10 @@ export async function runCli(
   }
 
   if (cmd === "store" && sub === "prune-audits") {
-    if (argv.length !== 2) return 2
+    if (argv.length !== 2) {
+      console.error(`Unexpected argument for store prune-audits: ${argv.slice(2).join(" ")}`)
+      return 2
+    }
     const checkout = resolveCheckoutIdentity(repoRoot, env)
     if (!checkout.commitVerified) {
       console.error("Cannot prune audits without a verified checkout revision")
@@ -790,6 +793,12 @@ export async function startLocalMcpHttpServer(options: {
     }
     if (req.method === "GET" && url.pathname === "/.well-known/oauth-authorization-server") {
       res.end(JSON.stringify(mcp.oauthAuthorizationServerMetadata()))
+      return
+    }
+    if (req.method === "GET" && (url.pathname === "/mcp" || url.pathname === `/${checkout.repository}/mcp`)) {
+      res.statusCode = 405
+      res.setHeader("allow", "POST")
+      res.end(JSON.stringify({ error: "method_not_allowed" }))
       return
     }
     if (req.method === "POST" && (url.pathname === "/mcp" || url.pathname === `/${checkout.repository}/mcp`)) {
