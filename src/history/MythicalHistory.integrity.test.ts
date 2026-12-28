@@ -69,6 +69,7 @@ describe("Mythical History integrity", () => {
 
   it.each<[HistoryIntent, string]>([
     [{ type: "epic.add", id: "e1", title: "Again", summary: "" }, "epic e1 already exists"],
+    [{ type: "epic.add", id: " ", title: "Blank", summary: "" }, "empty epic identifier"],
     [{ type: "commit.plan", epicId: "gone", title: "Orphan" }, "unknown epic gone"],
     [{ type: "commit.start", id: "m1", lane: "x" }, "commit m1 already landed"],
     [{ type: "commit.approve", id: "m1", by: "roninjin10" }, "commit m1 already landed"],

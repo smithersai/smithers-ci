@@ -3,8 +3,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { PassThrough } from "node:stream"
-import { describe, expect, it, onTestFinished } from "vitest"
-import { runMcpStdioServer } from "./main.ts"
+import { describe, expect, it, onTestFinished, vi } from "vitest"
+import { runCli, runMcpStdioServer, startLocalMcpHttpServer } from "./main.ts"
 
 const REPO_ROOT = resolve(process.cwd())
 const CLI_ENTRY = join(REPO_ROOT, "bin", "smithers-ci.mjs")
@@ -103,6 +103,25 @@ describe("Local Stdio MCP Server (`smithers-ci mcp`) & Skill Sync", () => {
     expect(payload.id).toBe(9)
     expect(payload.result.tools.length).toBe(15)
   })
+})
+
+it("answers GET on both local MCP endpoints with 405", async () => {
+  const local = await startLocalMcpHttpServer({ repoRoot: workspace() })
+  onTestFinished(() => local.close())
+  for (const path of ["/mcp", `/${local.repository}/mcp`]) {
+    const res = await fetch(`${local.baseUrl}${path}`, { headers: { accept: "text/event-stream" } })
+    const body: unknown = await res.json()
+    expect(res.status, path).toBe(405)
+    expect(res.headers.get("allow"), path).toBe("POST")
+    expect(body, path).toEqual({ error: "method_not_allowed" })
+  }
+})
+
+it("names unexpected store prune-audits arguments on stderr", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {})
+  onTestFinished(() => { error.mockRestore() })
+  expect(await runCli(["store", "prune-audits", "--json"], workspace())).toBe(2)
+  expect(error).toHaveBeenCalledWith(expect.stringContaining("--json"))
 })
 
 it("applies stdio limits to individual frames regardless of chunk boundaries", async () => {
