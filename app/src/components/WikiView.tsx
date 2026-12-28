@@ -230,11 +230,34 @@ export function WikiView({ snapshot, selectedSlug: controlledSlug, onSelectSlug 
     })
   }
 
-  const activePage =
-    snapshot.wiki.pages.find((p) => p.slug === selectedSlug) ?? snapshot.wiki.pages[0]
-
-  if (!activePage) {
+  const pages = snapshot.wiki.pages
+  const firstPage = pages[0]
+  if (!firstPage) {
     return <div className="card">No wiki pages found.</div>
+  }
+
+  const activePage = pages.find((page) => page.slug === selectedSlug)
+  if (!activePage) {
+    const home = pages.find((page) => page.slug === "index") ?? firstPage
+    return (
+      <section className="card">
+        <h2 className="card-title">Wiki page not found</h2>
+        <p style={{ overflowWrap: "anywhere" }}>
+          This wiki has no page named <code>{selectedSlug}</code>.
+        </p>
+        <a
+          className="btn btn-primary"
+          href={home.slug === "index" ? "/wiki" : `/wiki/${home.slug}`}
+          onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+            event.preventDefault()
+            selectPage(home.slug)
+          }}
+        >
+          {home.slug === "index" ? "Go to wiki index" : `Open ${home.title}`}
+        </a>
+      </section>
+    )
   }
 
   return (

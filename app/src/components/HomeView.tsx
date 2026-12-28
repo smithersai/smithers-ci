@@ -1,4 +1,4 @@
-import React, { useState } from "react"
+import React from "react"
 import type { UiFactorySnapshot } from "../data/FactorySnapshot.ts"
 import { LighthouseGauge } from "./LighthouseGauge.tsx"
 
@@ -12,8 +12,6 @@ interface HomeViewProps {
 }
 
 export function HomeView({ snapshot, role, onNavigate, onRequestWaitlist }: HomeViewProps) {
-  const [branchNotice, setBranchNotice] = useState<string | null>(null)
-
   const audit = snapshot.audit
 
   return (
@@ -27,7 +25,7 @@ export function HomeView({ snapshot, role, onNavigate, onRequestWaitlist }: Home
                 <span className="pill pill-pass">MAINTAINER VIEW</span>
                 <strong>roninjin10</strong>
                 <span style={{ color: "var(--muted)", fontSize: "0.84rem" }}>
-                  Full command center with branch actions, one-time sandbox auth, merge gates, and mirror releases.
+                  Preview a branch, explore sandbox authentication, and review merge gates and mirror releases.
                 </span>
               </div>
             </>
@@ -57,12 +55,14 @@ export function HomeView({ snapshot, role, onNavigate, onRequestWaitlist }: Home
         </div>
         <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
           {role === "maintainer" && (
-            <button
-              className="btn btn-primary btn-sm"
-              onClick={() => setBranchNotice("Prepared branch roninjin10/ci-next on Smithers Cloud workspace.")}
-            >
-              New branch (B)
-            </button>
+            <details style={{ maxWidth: "19rem" }}>
+              <summary className="btn btn-primary btn-sm" style={{ cursor: "pointer" }}>
+                Preview new branch
+              </summary>
+              <p className="card-sub">
+                Local preview of <code>roninjin10/ci-next</code>. No branch was created or saved.
+              </p>
+            </details>
           )}
           {role === "contributor" && (
             <button className="btn btn-primary btn-sm" onClick={() => onNavigate("mcp")}>
@@ -76,19 +76,6 @@ export function HomeView({ snapshot, role, onNavigate, onRequestWaitlist }: Home
           )}
         </div>
       </div>
-
-      {branchNotice && role === "maintainer" ? (
-        <div className="card" style={{ marginBottom: "1rem", borderColor: "var(--lh-pass)" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem" }}>
-            <span>
-              <strong>Branch workspace ready:</strong> {branchNotice}
-            </span>
-            <button className="btn btn-sm" onClick={() => setBranchNotice(null)}>
-              Dismiss
-            </button>
-          </div>
-        </div>
-      ) : null}
 
       {/* Maintainer-Only Command Strip */}
       {role === "maintainer" && (

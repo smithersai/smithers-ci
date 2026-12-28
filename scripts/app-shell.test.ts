@@ -3,6 +3,10 @@ import { Package } from "../PACKAGE.ts"
 import { dirname, join, matchesGlob } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { HomeView } from "../app/src/components/HomeView.tsx"
+import type { UiFactorySnapshot } from "../app/src/data/FactorySnapshot.ts"
 
 const appDir = join(dirname(fileURLToPath(import.meta.url)), "..", "app")
 
@@ -18,6 +22,18 @@ describe("app shell", () => {
     for (const text of [home, read("README.md"), read("SKILL.md")]) {
       expect(text).not.toMatch(/(?:bunx|npx) smithers-ci\b/)
     }
+  })
+
+  it("offers maintainers a local branch disclosure without claiming a write or shortcut", () => {
+    const snapshot = {
+      audit: { gate: {}, execution: {}, policy: {}, categories: [] },
+      commitSha: "abc", pulls: [], todos: [], wiki: { pages: [] }, history: { commits: [] }
+    } as unknown as UiFactorySnapshot
+    const html = renderToStaticMarkup(createElement(HomeView, {
+      snapshot, role: "maintainer", onNavigate: () => {}, onRequestWaitlist: () => {}
+    }))
+    expect(html).toMatch(/<details[^>]*><summary[^>]*>Preview new branch<\/summary>.*Local preview.*No branch was created or saved\.<\/p><\/details>/)
+    expect(html).not.toMatch(/New branch \(B\)|Branch workspace ready|Prepared branch/)
   })
 
   // Without a declared icon, browsers request /favicon.ico, which the worker answers with 404

@@ -95,3 +95,20 @@ it("resolves escaped aliases in tables and indexes their backlinks", () => {
   expect(html).toContain("[[Next page]]")
   expect(wikiLink("next#More Info\\|More")).toEqual({ slug: "next", anchor: "more-info", label: "More" })
 })
+
+it("keeps missing wiki routes distinct from known pages and an empty library", () => {
+  const wiki = loadWikiGraph("wiki")
+  const render = (selectedSlug: string, pages = wiki.pages) =>
+    renderToStaticMarkup(createElement(WikiView, {
+      snapshot: { wiki: { ...wiki, pages } } as UiFactorySnapshot,
+      selectedSlug
+    }))
+
+  const missing = render("definitely-missing")
+  expect(missing).toContain("Wiki page not found")
+  expect(missing).toContain("definitely-missing")
+  expect(missing).toContain('href="/wiki"')
+  expect(missing).not.toContain("<article")
+  expect(render("index")).toContain("<article")
+  expect(render("definitely-missing", [])).toContain("No wiki pages found.")
+})
