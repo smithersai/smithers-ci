@@ -20,6 +20,14 @@ bun run fast-check
 bun run audit:untrusted
 ```
 
+`bun run fast-check` starts with the same two measurements as the hosted
+Uphill workflow. Run `bun run measure` alone with Bash, Python 3 and Node
+26.15.1 or newer. Expect both `audit SAFETY.md pass` and `dag PACKAGE.ts pass`.
+For a stale inventory, review each reported change and its tests before
+updating the corresponding row in `SAFETY.md`. For a graph failure, check
+the named dependency and its rank in `verify/graph.ts`. Both measurements
+run even when one fails. Either failure stops the local check before compilation.
+
 - **Fast warm cache reads:** Community runs read trusted cache hits from `https://build.smithers.sh`.
 - **Safe isolation by construction:** Untrusted runs store artifacts in `untrusted/<actor>/<sha>/` and cannot write to the shared cache or satisfy merge gates.
 - **Contributor personalization:** As soon as your first commit, pull request, or accepted issue lands (`contributions >= 1`), the Smithers CI factory automatically upgrades your workspace from Viewer to Contributor.

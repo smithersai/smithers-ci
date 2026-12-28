@@ -18,7 +18,8 @@ const appInputs = ["app/index.html", "app/public/favicon.svg", "app/src/**/*", "
 const checkInputs = [
   ...snapshotInputs, ...initInputs, ...appInputs, ".gitignore", ".github/**/*.yml", "worker/**/*.ts",
   ".smithers/FACTORY.ts", ".smithers/flows/**/*.ts", ".smithers/workflows/**/*.ts",
-  "scripts/**/*.ts", "verify/property.ts", "verify/replay-flags.txt", "vitest.config.ts", "bench/**/*.ts"
+  "scripts/**/*.ts", "verify/property.ts", "verify/replay-flags.txt", "vitest.config.ts", "bench/**/*.ts",
+  ".uphill/measure.sh", "scripts/check-safety-audit.py", "verify/graph.ts"
 ]
 
 export const Package = {
