@@ -179,6 +179,55 @@ describe("Smithers CI 10x+ Init Engine, Skills, Workflows & Review-Gate Analysis
     expect(readFileSync(join(repo, ".agents/skills/smithers-ci-10x/SKILL.md"), "utf8")).toContain("20x")
   })
 
+  it("renders the configured speedup while static template metadata stays neutral", () => {
+    for (const spec of SHIPPED_SKILLS) {
+      expect(`${spec.title} ${spec.description}`).not.toMatch(/\d+x/)
+    }
+    for (const spec of SHIPPED_WORKFLOWS) {
+      expect(`${spec.title} ${spec.summary}`).not.toMatch(/\d+x/)
+    }
+
+    const repo = makeTempDir("smithers-init-speedup-")
+    expect(initializeRepository(repo, { targetSpeedupFactor: 20 }).ok).toBe(true)
+    const skill = readFileSync(join(repo, ".agents/skills/smithers-ci-10x/SKILL.md"), "utf8")
+    const flow = readFileSync(join(repo, ".smithers/flows/ci-accelerate/flow.mdx"), "utf8")
+    expect(skill).toContain("# Smithers CI 20x+ Acceleration Skill")
+    expect(flow).toContain("title: 20x+ CI Acceleration Campaign")
+    expect(flow).not.toContain("10x+")
+  })
+
+  it("records review progress in the evidence file and leaves the generated plan unchanged", () => {
+    const repo = makeTempDir("smithers-init-evidence-")
+    expect(initializeRepository(repo).ok).toBe(true)
+    const skill = readFileSync(join(repo, ".agents/skills/smithers-ci-review-gates/SKILL.md"), "utf8")
+    const flow = readFileSync(join(repo, ".smithers/flows/ci-review-gates/flow.mdx"), "utf8")
+    for (const content of [skill, flow]) {
+      expect(content).toContain("user-maintained `.smithers/ci-review-evidence.md`")
+      expect(content).not.toContain("keep `.smithers/ci-acceleration.json` current")
+    }
+    expect(skill).toContain("Leave the generated `.smithers/ci-acceleration.json` unchanged")
+    expect(flow).toContain("Leave the generated plan unchanged")
+  })
+
+  it("separates simulated replay from parity measured on real suites", () => {
+    const repo = makeTempDir("smithers-init-parity-")
+    expect(initializeRepository(repo).ok).toBe(true)
+    for (const path of [
+      ".agents/skills/smithers-ci-10x/SKILL.md",
+      ".smithers/flows/ci-accelerate/flow.mdx",
+      ".smithers/flows/ci-verify/flow.mdx"
+    ]) {
+      const content = readFileSync(join(repo, path), "utf8")
+      expect(content, path).toMatch(/simulates? cache reuse/)
+      expect(content, path).toContain("real baseline and candidate suites on identical inputs")
+      expect(content, path).not.toContain("0-mismatch parity proof")
+      expect(content, path).not.toContain("mismatches across replayed historical commits")
+    }
+    for (const spec of SHIPPED_WORKFLOWS) {
+      expect(spec.summary).not.toContain("replay parity")
+    }
+  })
+
   it("refuses to overwrite hand-edited files without --force and rejects symlinks cleanly", () => {
     const repo = makeTempDir("smithers-init-guard-")
     mkdirSync(join(repo, ".agents/skills/smithers-ci-10x"), { recursive: true })
