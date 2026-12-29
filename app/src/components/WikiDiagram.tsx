@@ -206,17 +206,23 @@ function strokeForTone(tone: DiagramNode["tone"]): string {
 }
 
 export function WikiDiagram({ slug, source }: { readonly slug: string; readonly source?: string }) {
+  const [fit, setFit] = React.useState(false)
   const spec = DIAGRAMS[slug]
   if (!spec) return <pre className="code-block">{source}</pre>
 
   return (
-    <div className="wiki-diagram-card">
-      <div className="wiki-diagram-caption">{spec.title}</div>
+    <div className="wiki-diagram-card" role="region" aria-label="Diagram viewer" tabIndex={fit ? undefined : 0}>
+      <div className="wiki-diagram-caption">
+        <span>{spec.title}</span>
+        <button type="button" className="btn btn-sm" onClick={() => setFit(!fit)}>
+          {fit ? "Enlarge" : "Fit to width"}
+        </button>
+      </div>
       <svg
         viewBox={spec.viewBox}
         role="img"
         aria-label={spec.title}
-        style={{ width: "100%", height: "auto", display: "block" }}
+        style={{ width: "100%", minWidth: fit ? undefined : "65rem", height: "auto", display: "block" }}
       >
         <defs>
           <marker
@@ -235,6 +241,10 @@ export function WikiDiagram({ slug, source }: { readonly slug: string; readonly 
         {spec.edges.map((edge, idx) => {
           const midX = (edge.from[0] + edge.to[0]) / 2
           const midY = (edge.from[1] + edge.to[1]) / 2 - 6
+          // Short horizontal connectors cannot fit their labels between adjacent boxes.
+          const start = edge.label && edge.from[1] === edge.to[1]
+            ? spec.nodes.find((node) => node.x + node.w === edge.from[0])
+            : undefined
           return (
             <g key={idx}>
               <line
@@ -249,7 +259,7 @@ export function WikiDiagram({ slug, source }: { readonly slug: string; readonly 
               {edge.label ? (
                 <text
                   x={midX}
-                  y={midY}
+                  y={start ? start.y - 8 : midY}
                   textAnchor="middle"
                   fill="var(--muted)"
                   fontSize="10"
