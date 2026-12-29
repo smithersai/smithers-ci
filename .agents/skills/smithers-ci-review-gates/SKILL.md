@@ -49,7 +49,7 @@ Promote a review issue into an automated CI gate ONLY when it meets all four **U
 
 ## 3. Deliverable: Point Directly to Code Review Issues That Will No Longer Happen
 
-Every run of this skill MUST output a concrete **"Code Review Issues That Will No Longer Happen"** report (and keep `.smithers/ci-acceleration.json` current) containing, for each issue:
+Every run of this skill MUST output a concrete **"Code Review Issues That Will No Longer Happen"** report. Leave the generated `.smithers/ci-acceleration.json` unchanged. Record these details for each issue in the user-maintained `.smithers/ci-review-evidence.md`.
 
 1. **The review comment that disappears:** Quote or state the exact recurring human review catch.
 2. **Real repo evidence:** Cite the concrete files, workflows, configs, or historical commits in this repository where it applies.

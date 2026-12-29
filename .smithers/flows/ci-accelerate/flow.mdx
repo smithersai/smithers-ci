@@ -41,6 +41,6 @@ Load `.agents/skills/smithers-ci-10x/SKILL.md` and `.smithers/ci-acceleration.js
 
 ## Phase 5: Report & Handoff
 
-1. Run `smithers-ci replay` and `smithers-ci audit`.
-2. Publish a concise before/after table (cold, warm, docs, leaf, core), 0-mismatch parity proof, commit stack summary, and remaining user-opt-in unlocks.
+1. Run `smithers-ci replay` to simulate cache reuse, then run `smithers-ci audit`. Simulated replay does not prove suite parity.
+2. Publish a concise before/after table (cold, warm, docs, leaf, core), parity results from running the real baseline and candidate suites on identical inputs, commit stack summary, and remaining user-opt-in unlocks.
 3. Follow with `.smithers/flows/ci-review-gates/flow.mdx` so the faster CI also eliminates recurring human code review issues.

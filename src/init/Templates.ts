@@ -147,7 +147,7 @@ When a handful of tests dominate the critical path, fix the tests themselves wit
 Every acceleration campaign ends with an honest, reproducible receipt:
 
 1. **Before vs After Table:** Cold wall time, warm wall time, docs edit, leaf edit, core edit, exact speedup multiplier, and whether the >= ${goal} target was met.
-2. **Parity Proof:** Exact test counts (pass/fail/skip), 0 mismatches across replayed historical commits, and confirmation that no checks were weakened.
+2. Run the real baseline and candidate suites on identical inputs. Compare test names, counts and outcomes (pass, fail or skip). Report parity only with zero mismatches and no weakened checks. Report \`smithers-ci replay\` results separately because replay only simulates cache reuse.
 3. **Clean Commit Stack:** Each commit's scope, check command, and measured delta.
 4. **Code Review Issues Eliminated:** Point directly to every review-gate check added or verified (using \`smithers-ci-review-gates\`).
 5. **Remaining Floor & Next Unlocks:** If any scenario is still below ${goal}, state the exact measured floor and the ranked user-opt-in proposals to go even faster.
@@ -206,7 +206,7 @@ Promote a review issue into an automated CI gate ONLY when it meets all four **U
 
 ## 3. Deliverable: Point Directly to Code Review Issues That Will No Longer Happen
 
-Every run of this skill MUST output a concrete **"Code Review Issues That Will No Longer Happen"** report (and keep \`.smithers/ci-acceleration.json\` current) containing, for each issue:
+Every run of this skill MUST output a concrete **"Code Review Issues That Will No Longer Happen"** report. Leave the generated \`.smithers/ci-acceleration.json\` unchanged. Record these details for each issue in the user-maintained \`.smithers/ci-review-evidence.md\`.
 
 1. **The review comment that disappears:** Quote or state the exact recurring human review catch.
 2. **Real repo evidence:** Cite the concrete files, workflows, configs, or historical commits in this repository where it applies.
@@ -263,8 +263,8 @@ Load ${skillPaths(skillRoots, "smithers-ci-10x")} and \`.smithers/ci-acceleratio
 
 ## Phase 5: Report & Handoff
 
-1. Run \`smithers-ci replay\` and \`smithers-ci audit\`.
-2. Publish a concise before/after table (cold, warm, docs, leaf, core), 0-mismatch parity proof, commit stack summary, and remaining user-opt-in unlocks.
+1. Run \`smithers-ci replay\` to simulate cache reuse, then run \`smithers-ci audit\`. Simulated replay does not prove suite parity.
+2. Publish a concise before/after table (cold, warm, docs, leaf, core), parity results from running the real baseline and candidate suites on identical inputs, commit stack summary, and remaining user-opt-in unlocks.
 3. Follow with \`.smithers/flows/ci-review-gates/flow.mdx\` so the faster CI also eliminates recurring human code review issues.
 `
 }
@@ -334,9 +334,9 @@ Run this flow on pull requests and merges to ensure CI never regresses in speed,
 export const SHIPPED_SKILLS: ReadonlyArray<SkillTemplateSpec> = [
   {
     id: "smithers-ci-10x",
-    title: "Smithers CI 10x+ Acceleration",
+    title: "Smithers CI Acceleration",
     description:
-      "Hyper-ambitious CI acceleration skill targeting 10x or better speedup across caching, graph restructuring, sharding, and slow-test surgery while strictly protecting user trust.",
+      "Work toward the configured CI speedup by improving caching, restructuring the task graph, and splitting slow tests.",
     content: ({ targetSpeedupFactor }) => renderAccelerateSkill(targetSpeedupFactor)
   },
   {
@@ -351,9 +351,9 @@ export const SHIPPED_SKILLS: ReadonlyArray<SkillTemplateSpec> = [
 export const SHIPPED_WORKFLOWS: ReadonlyArray<WorkflowTemplateSpec> = [
   {
     id: "ci-accelerate",
-    title: "10x+ CI Acceleration Campaign",
+    title: "CI Acceleration Campaign",
     summary:
-      "Measure baseline CI, kill cache busters, break monoliths and import cycles, shard slow suites, and verify >= 10x speedup with zero mismatches.",
+      "Measure baseline CI, improve cache reuse, break import cycles, and split slow suites. Verify the configured speedup and compare real test results.",
     content: renderAccelerateFlow
   },
   {
@@ -367,7 +367,7 @@ export const SHIPPED_WORKFLOWS: ReadonlyArray<WorkflowTemplateSpec> = [
     id: "ci-verify",
     title: "Continuous Speedup & Review-Gate Verification",
     summary:
-      "Guard initialized skills/workflows, untrusted PR security boundaries, 0-mismatch replay parity, and Lighthouse backpressure scores.",
+      "Guard initialized skills/workflows, untrusted PR security boundaries, parity between real baseline and candidate suites, and Lighthouse backpressure scores.",
     content: renderVerifyFlow
   }
 ]

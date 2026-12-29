@@ -119,7 +119,7 @@ When a handful of tests dominate the critical path, fix the tests themselves wit
 Every acceleration campaign ends with an honest, reproducible receipt:
 
 1. **Before vs After Table:** Cold wall time, warm wall time, docs edit, leaf edit, core edit, exact speedup multiplier, and whether the >= 10x target was met.
-2. **Parity Proof:** Exact test counts (pass/fail/skip), 0 mismatches across replayed historical commits, and confirmation that no checks were weakened.
+2. Run the real baseline and candidate suites on identical inputs. Compare test names, counts and outcomes (pass, fail or skip). Report parity only with zero mismatches and no weakened checks. Report `smithers-ci replay` results separately because replay only simulates cache reuse.
 3. **Clean Commit Stack:** Each commit's scope, check command, and measured delta.
 4. **Code Review Issues Eliminated:** Point directly to every review-gate check added or verified (using `smithers-ci-review-gates`).
 5. **Remaining Floor & Next Unlocks:** If any scenario is still below 10x, state the exact measured floor and the ranked user-opt-in proposals to go even faster.
