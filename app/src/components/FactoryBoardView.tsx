@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react"
 import { mergeRecords, readBoard, writeLive } from "./LiveFactory.ts"
+import { nextPreviewTodoId } from "./PreviewTodo.ts"
 import { FACTORY_LIST_LIMIT, type FactorySnapshot, type UiFactorySnapshot } from "../data/FactorySnapshot.ts"
 import type { RoleView } from "./HomeView.tsx"
 
@@ -69,12 +70,12 @@ export function FactoryBoardView({ snapshot, role, onTodosCountChange, preview =
     const version = edits.current.todo
     setDraftBusy(true)
     const created = preview ? {
-      id: `preview-todo-${todos.length + 1}`, title, body, status: "draft" as const, priority: "P1" as const,
+      id: nextPreviewTodoId(todos), title, body, status: "draft" as const, priority: "P1" as const,
       author: actor, visibility: "public" as const, linkedIssue: null, createdAt: new Date().toISOString()
     } : await writeLive<FactorySnapshot["todos"][number]>(actor, "todo:draft", "todo_draft", { title, body, priority: "P1" })
     setDraftBusy(false)
     if (!created) return setActionBanner(unconfirmed)
-    confirmed.current.todos.unshift(created)
+    if (!preview) confirmed.current.todos.unshift(created)
     setTodos((prev) => mergeRecords([created], prev, (item) => item.id).slice(0, FACTORY_LIST_LIMIT))
     if (edits.current.todo === version) {
       setNewTodoTitle("")
@@ -106,7 +107,7 @@ export function FactoryBoardView({ snapshot, role, onTodosCountChange, preview =
     } : await writeLive<FactorySnapshot["issues"][number]>(actor, "issue:create", "issue_create", { title, body, labels: ["community"] })
     setIssueBusy(false)
     if (!created) return setActionBanner(unconfirmed)
-    confirmed.current.issues.unshift(created)
+    if (!preview) confirmed.current.issues.unshift(created)
     setIssues((prev) => mergeRecords([created], prev, (item) => item.number).slice(0, FACTORY_LIST_LIMIT))
     if (edits.current.issue === version) {
       setNewIssueTitle("")
@@ -133,7 +134,7 @@ export function FactoryBoardView({ snapshot, role, onTodosCountChange, preview =
     } : await writeLive<FactorySnapshot["changesets"][number]>(actor, "changeset:propose", "changeset_propose", { title, branch, diffSummary })
     setCsBusy(false)
     if (!created) return setActionBanner(unconfirmed)
-    confirmed.current.changesets.push(created)
+    if (!preview) confirmed.current.changesets.push(created)
     setChangesets((prev) => mergeRecords([created], prev, (item) => item.id).sort((a, b) => a.stackPosition - b.stackPosition).slice(-FACTORY_LIST_LIMIT))
     if (edits.current.cs === version) {
       setNewCsTitle("")

@@ -1,5 +1,5 @@
 import { wikiLink } from "../../../src/wiki/Links.ts"
-import React, { useMemo, useState } from "react"
+import React, { useMemo, useRef, useState } from "react"
 import type { UiFactorySnapshot } from "../data/FactorySnapshot.ts"
 import { WikiDiagram } from "./WikiDiagram.tsx"
 
@@ -74,7 +74,7 @@ function MarkdownBlocks({
       i += 1
       if (!renderedPrimaryDiagram && (lang === "mermaid" || lang === "text")) {
         renderedPrimaryDiagram = true
-        blocks.push(<WikiDiagram key={key++} slug={slug} source={codeLines.join("\n")} />)
+        blocks.push(<WikiDiagram key={`diagram-${slug}`} slug={slug} source={codeLines.join("\n")} />)
       } else {
         blocks.push(
           <div key={key++} style={{ margin: "0.75rem 0 1rem" }}>
@@ -92,7 +92,7 @@ function MarkdownBlocks({
 
     if (line.startsWith("# ")) {
       blocks.push(
-        <h2 key={key++} id={wikiLink(`#${line.slice(2)}`).anchor} style={{ margin: "0 0 0.65rem", fontSize: "1.4rem", letterSpacing: "-0.02em" }}>
+        <h2 key={key++} tabIndex={-1} id={wikiLink(`#${line.slice(2)}`).anchor} style={{ margin: "0 0 0.65rem", fontSize: "1.4rem", letterSpacing: "-0.02em" }}>
           {line.slice(2)}
         </h2>
       )
@@ -101,7 +101,7 @@ function MarkdownBlocks({
     }
     if (line.startsWith("## ")) {
       blocks.push(
-        <h3 key={key++} id={wikiLink(`#${line.slice(3)}`).anchor} style={{ margin: "1.25rem 0 0.5rem", fontSize: "1.05rem" }}>
+        <h3 key={key++} tabIndex={-1} id={wikiLink(`#${line.slice(3)}`).anchor} style={{ margin: "1.25rem 0 0.5rem", fontSize: "1.05rem" }}>
           {line.slice(3)}
         </h3>
       )
@@ -109,7 +109,7 @@ function MarkdownBlocks({
       continue
     }
     if (line.startsWith("### ")) {
-      blocks.push(<h4 key={key++} id={wikiLink(`#${line.slice(4)}`).anchor}>{line.slice(4)}</h4>)
+      blocks.push(<h4 key={key++} tabIndex={-1} id={wikiLink(`#${line.slice(4)}`).anchor}>{line.slice(4)}</h4>)
       i += 1
       continue
     }
@@ -206,6 +206,7 @@ function MarkdownBlocks({
 export function WikiView({ snapshot, selectedSlug: controlledSlug, onSelectSlug }: WikiViewProps) {
   const [localSlug, setLocalSlug] = useState<string>(controlledSlug ?? "index")
   const [search, setSearch] = useState("")
+  const article = useRef<HTMLElement>(null)
   const selectedSlug = controlledSlug ?? localSlug
 
   const filteredPages = useMemo(() => {
@@ -224,9 +225,14 @@ export function WikiView({ snapshot, selectedSlug: controlledSlug, onSelectSlug 
     setLocalSlug(slug || selectedSlug)
     onSelectSlug?.(slug || selectedSlug)
     window.requestAnimationFrame(() => {
-      const heading = anchor && document.getElementById(anchor)
-      if (heading) heading.scrollIntoView()
-      else window.scrollTo({ top: 0, behavior: "smooth" })
+      const page = article.current
+      if (!page) return
+      const heading = anchor ? document.getElementById(anchor) : null
+      const target = heading && page.contains(heading) ? heading : page
+      const header = document.querySelector(".top-header")
+      const inset = header && getComputedStyle(header).position === "sticky" ? header.getBoundingClientRect().height : 0
+      target.focus({ preventScroll: true })
+      window.scrollBy({ top: target.getBoundingClientRect().top - inset - 12 })
     })
   }
 
@@ -240,7 +246,7 @@ export function WikiView({ snapshot, selectedSlug: controlledSlug, onSelectSlug 
   if (!activePage) {
     const home = pages.find((page) => page.slug === "index") ?? firstPage
     return (
-      <section className="card">
+      <section ref={article} className="card" tabIndex={-1}>
         <h2 className="card-title">Wiki page not found</h2>
         <p style={{ overflowWrap: "anywhere" }}>
           This wiki has no page named <code>{selectedSlug}</code>.
@@ -270,6 +276,7 @@ export function WikiView({ snapshot, selectedSlug: controlledSlug, onSelectSlug 
         </div>
         <input
           className="input"
+          aria-label="Search wiki"
           style={{ marginBottom: "0.7rem" }}
           placeholder="Search wiki..."
           value={search}
@@ -280,6 +287,7 @@ export function WikiView({ snapshot, selectedSlug: controlledSlug, onSelectSlug 
             <button
               key={page.slug}
               className={`wiki-nav-item ${page.slug === activePage.slug ? "active" : ""}`}
+              aria-current={page.slug === activePage.slug ? "page" : undefined}
               onClick={() => selectPage(page.slug)}
             >
               {page.title}
@@ -293,7 +301,7 @@ export function WikiView({ snapshot, selectedSlug: controlledSlug, onSelectSlug 
       </aside>
 
       {/* Center Document */}
-      <article className="card">
+      <article ref={article} className="card" tabIndex={-1}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", marginBottom: "0.75rem", flexWrap: "wrap" }}>
           <span className="pill">{activePage.filePath}</span>
           <span className="pill pill-pass">{activePage.hasDiagram ? "Visual-first diagram verified" : "No diagram"}</span>
